@@ -23,7 +23,9 @@ Play now: https://toybox.khalid.se/ or https://khaal.github.io/LibreToybox/
 ## Playing & hosting
 
 - **Locally:** open any game's `index.html` directly in a browser — everything works at `file://` with no server.
-- **Hosted:** live at [khaal.github.io/LibreToybox](https://khaal.github.io/LibreToybox/), auto-deployed to GitHub Pages by [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`. Each game installs as a PWA and works offline after the first load (via its `sw.js`).
+- **Hosted:** live at [toybox.khalid.se](https://toybox.khalid.se/), auto-deployed to GitHub Pages by [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`.
+- **Install:** the whole toybox installs as one app, **LibreToybox**, from any page ("Add to Home Screen" or the browser's install button). The first visit downloads every game and Calm Corner tool, so all of them work offline afterwards.
+- **Updates:** the installed app checks for a new version each time it opens or comes back to the foreground. When online, it downloads every game's new version in the background, so the offline copies stay current. A game that is open keeps running; it shows the new version the next time it opens.
 
 ## Philosophy
 

@@ -38,6 +38,15 @@ jobs:
       - name: Verify (lint + links + JS)
         run: npm run ci
 
+      # sw.js ships with VERSION = 'dev'. Stamping the commit SHA changes the
+      # file on every deploy, so installed apps fetch the new worker and
+      # download every game again for offline use. The grep fails the deploy
+      # if the line was renamed and the stamp silently missed.
+      - name: Stamp the service worker with this commit
+        run: |
+          sed -i "s/^const VERSION = 'dev';/const VERSION = '${GITHUB_SHA::12}';/" sw.js
+          grep -q "^const VERSION = '${GITHUB_SHA::12}';" sw.js
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
