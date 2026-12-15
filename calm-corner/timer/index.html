@@ -681,6 +681,11 @@ const App = {
             if (r !== root && r.scope.startsWith(root.scope) && r.scope !== root.scope) r.unregister();
           })
         );
+        // The browser checks for a new sw.js only when a page loads. A tablet
+        // often resumes the app without loading a page, so check on resume too.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') root.update().catch(() => {});
+        });
       }).catch(() => {});
     }
   },

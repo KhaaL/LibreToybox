@@ -4,9 +4,19 @@
 // the whole game offline. This precache array is the single source of truth
 // for the installable bundle — add a new game's paths here (see CLAUDE.md,
 // "Adding a New Game").
-const CACHE = 'libretoybox-v1';
+//
+// VERSION is 'dev' in the repo. The deploy workflow (deploy-pages.yml)
+// replaces it with the commit SHA, so every deploy changes this file's bytes.
+// The browser then installs the new worker, which downloads every page again
+// into a fresh cache and deletes the old one. Without that, a game's offline
+// copy would only refresh when a child happened to open that game online.
+const VERSION = 'dev';
+const CACHE = 'libretoybox-' + VERSION;
 
 self.addEventListener('install', (e) => {
+  // cache: 'reload' skips the browser's HTTP cache (GitHub Pages sends
+  // max-age=600), so a worker installed right after a deploy can't store the
+  // previous deploy's pages.
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([
     './', './index.html',
     'sudoku-for-minis/', 'sudoku-for-minis/index.html',
@@ -21,7 +31,7 @@ self.addEventListener('install', (e) => {
     'calm-corner/', 'calm-corner/index.html',
     'calm-corner/timer/', 'calm-corner/timer/index.html',
     'calm-corner/checkin/', 'calm-corner/checkin/index.html'
-  ])));
+  ].map((url) => new Request(url, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -41,8 +51,8 @@ self.addEventListener('activate', (e) => {
 // Everything else (manifest, icons) stays stale-while-revalidate: answer
 // from cache instantly, refresh the cache in the background for next time —
 // these change rarely, so instant-from-cache is the right tradeoff there.
-// Bumping CACHE is only needed as an emergency "everyone must get this now"
-// lever.
+// Each deploy gets its own CACHE name (see VERSION above), so no manual bump
+// is ever needed.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
