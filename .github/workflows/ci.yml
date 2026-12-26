@@ -32,3 +32,6 @@ jobs:
 
       - name: Check design conventions
         run: npm run check:design
+
+      - name: Test Number Pyramid puzzles
+        run: npm run test:pyramid

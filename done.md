@@ -2,6 +2,10 @@
 
 Finished items moved out of `plan.md`, newest first within each section.
 
+## Number Pyramid (`number-pyramid/index.html`)
+
+- ~~**Implement the game**~~ ✓ (2026-12-26): a pyramid where each block is the sum of the two below it. Three levels of 3, 4 and 5 rows (a specified fourth level with 6 rows was dropped to keep the 🐣 / 🕊️ / 🦅 scale), a seeded generator that only accepts puzzles its add-or-subtract solver can finish, ✓ Check, a two-press 💡 hint, and the suite's first real ❓ tutorial. `scripts/test-pyramid.js` (in CI) checks 1,000 puzzles per level and a 6-row reference puzzle that needs exactly 4 subtractions. Checked with Playwright: a hint-guided win by touch on every level, and no overflow on 10 viewports from 320×568 to 1440×900. Architecture notes in `CLAUDE.md`.
+
 ## Path Home (`through-the-woods/index.html`)
 
 - ~~**Add Through the Woods to the toybox**~~ ✓ (2026-10-19): an uploaded standalone path puzzle (a 4×4 forest; turn and place domino road tiles so Red, and on Hard a rabbit, reach the house) adapted to the toybox as **Path Home**. Kept: the 198 solver-checked puzzles (as JSON data), the win rule (rewritten as `solved()`/`trace()`/`deadEnd()`, and confirmed against all 198 stored solutions with Playwright), and the tree, house and character art as scenery. Changed: its five difficulty levels and Wolf switch fold into 🐣 1 to 2 tiles / 🕊️ 3 to 5 / 🦅 with the rabbit (all 198 puzzles used); its 23 written messages became visual cues (dead road ends flash red, the path lights up and the friends hop on a win) plus the sr-only status; the 💡 hint shows the target squares and turns the tile; Web Audio sounds and the scaled confetti party were added (the original had neither). Dropped: puzzle prev/next and counter, localStorage progress and preferences, the character toggles and wolf, Undo, Solution, Rules. New sandy bark-tan hue family, road tiles in canonical palette colours, standard header/settings/❓/PWA scaffolding, hub card 🌲, root `sw.js` precache entry. Controls are the shared `piece-drag` block (next entry).

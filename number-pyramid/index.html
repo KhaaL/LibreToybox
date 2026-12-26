@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<!-- LibreToybox · Number Pyramid · Licensed under the GNU GPL v3.0; see ../LICENSE -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Number Pyramid</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪁</text></svg>" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#B55FAE" />
+  <style>
+    :root {
+      --bg1: #FCF4FB;
+      --bg2: #F0D3ED;
+      --accent: #B55FAE;
+      --border: #E0B3DB;
+      --shadow: #ECCDE9;
+      --text: #5E2A5A;
+      --cell: 90px;        /* set from JS: board width / rows */
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    /* A fixed-height, non-scrolling column, same as Fit It! and Path Home:
+       the pyramid and the number pad are always on screen together. */
+    html, body { margin: 0; padding: 0; height: 100vh; height: 100dvh; }
+    html { background: var(--bg1); }
+    body {
+      font-family: ui-rounded, 'Hiragino Maru Gothic ProN', Quicksand, Comfortaa, 'Arial Rounded MT Bold', 'Varela Round', Calibri, sans-serif;
+      background: linear-gradient(180deg, var(--bg1), var(--bg2));
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    /* Escape hatch: scrolling comes back only when even a minCellPx board
+       plus the pad can't fit the viewport (set by BoardLayout). */
+    body.cramped { height: auto; min-height: 100vh; min-height: 100dvh; overflow-y: auto; }
+    body.cramped main { flex: 0 0 auto; }
+
+    header {
+      flex: 0 0 auto;
+      width: 100%;
+      max-width: max(500px, var(--board-w, 0px));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 6px;
+    }
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    .logo { display: flex; align-items: center; }
+    /* Five header buttons plus the logo need 344 px; on a 320 px phone the
+       logo steps aside so the header doesn't widen the page. */
+    @media (max-width: 340px) { header .logo { display: none; } }
+    .top-btns { display: flex; gap: 8px; }
+    .top-btn {
+      position: relative;
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 1.3rem;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--shadow);
+      transition: transform .05s;
+      min-width: 48px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      color: inherit;
+    }
+    .top-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+    .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
+    .top-btn.holding .hold-progress { opacity: 1; }
+
+    main { width: 100%; max-width: max(500px, calc(var(--board-w, 0px) + 32px)); padding: 8px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 14px; flex: 1 1 auto; min-height: 0; }
+    #board-area { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+
+    /* ===== shared:board-layout-css v1 =====
+       Side arrangement (body.side), picked by BoardLayout.fit() when it
+       gives the bigger board: landscape phones and tablets. The header
+       becomes a left column with 🏠 still top-left, and the tray sits right
+       of the board at the width fit() sets. Scoped to header so the win
+       overlay's .top-btns stay a row. */
+    body.side { flex-direction: row; align-items: stretch; }
+    body.side header { flex-direction: column; width: auto; max-width: none; padding: 12px 0 12px 12px; }
+    body.side header .header-left,
+    body.side header .top-btns { flex-direction: column; }
+    body.side main { flex-direction: row; justify-content: center; max-width: none; padding: 12px; }
+    body.side #board-area { flex: 0 0 auto; width: auto; }
+    body.side .grid-wrap { max-width: none; }
+    body.side #tray { align-content: center; min-width: 0; }
+    /* A header column of up to five buttons plus the logo runs ~330 px tall,
+       so the logo steps aside on the shortest landscape phones. */
+    @media (max-height: 340px) { body.side header .logo { display: none; } }
+    /* ===== end shared:board-layout-css v1 ===== */
+
+    /* The white panel the other board games use; the board itself is a triangle inside it, one square cell per block. */
+    .grid-wrap {
+      width: min(92vw, 420px); /* pre-JS fallback; BoardLayout sets px */
+      max-width: 100%;
+      background: #fff;
+      border: 3px solid var(--border);
+      border-radius: 18px;
+      padding: 5px;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.12);
+    }
+    #board { position: relative; width: 100%; aspect-ratio: 1 / 1; }
+
+    /* Each block is a full-cell <button>, so the touch target has no dead
+       gaps; the smaller .face inside it is what shows. */
+    .block {
+      position: absolute;
+      left: calc((var(--c) + var(--r) / 2) * var(--cell));
+      bottom: calc(var(--r) * var(--cell));
+      width: var(--cell);
+      height: var(--cell);
+      padding: 3px;
+      border: none;
+      background: none;
+      font-family: inherit;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .block:focus { outline: none; }
+    .face {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      font-size: calc(var(--cell) * 0.42);
+      font-weight: bold;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .face.long { font-size: calc(var(--cell) * 0.34); }
+    /* A clue is a solid stone with a lock; a player's block is white, and
+       dashed while it is empty. */
+    .block.clue .face { background: #F9C784; border: 3px solid #DE9A47; color: #5A3A10; }
+    .block.open .face { background: #fff; border: 3px solid #B9A3D0; color: var(--text); }
+    .block.open.empty .face { background: #FDF8FD; border-style: dashed; }
+    .lock { position: absolute; right: 4%; top: 5%; width: 24%; height: 24%; opacity: .65; }
+    .block:focus-visible .face { outline: 3px solid var(--text); outline-offset: 1px; }
+    .block.selected .face { border: 3px solid var(--accent); background: #FBE9F9; box-shadow: 0 0 0 3px var(--accent); }
+    /* A blinking caret shows where the digits go. */
+    .block.selected .face::after { content: ''; width: 3px; height: 45%; margin-left: 3px; border-radius: 2px; background: var(--accent); animation: caret 1s steps(2) infinite; }
+
+    /* Hint: the three blocks get a gold ring, and the one to fill a "?". */
+    .block.hint .face { box-shadow: 0 0 0 4px #E0A100; }
+    .block.hint-target.empty:not(.selected) .face::before { content: '?'; color: #B98500; }
+    /* Check: a wrong block keeps a red edge and a thinking face until it is
+       changed, so colour is never the only sign. */
+    .block.wrong .face { background: #FFCDD2; border: 3px solid #E53935; }
+    .badge { position: absolute; left: -7%; top: -9%; font-size: calc(var(--cell) * 0.3); line-height: 1; }
+
+    .block.deal .face { animation: pop-in .35s ease-out both; }
+    .block.pop .face { animation: pop .4s ease; }
+    .block.shake .face { animation: shake .4s ease; }
+    .block.right .face { animation: pop .5s ease, rightFlash .7s ease; }
+    .block.won .face { animation: pop .5s ease; background: #DFF5CE; border-color: #96C24E; }
+
+    /* The second 💡 press writes the sum in the pyramid's empty top-left
+       corner, so no block is covered and nothing moves. */
+    #sum {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: calc((var(--n) - 1) / 2 * var(--cell) - 4px);
+      height: calc(var(--cell) - 4px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #FFF6D6;
+      border: 3px solid #E0A100;
+      border-radius: 12px;
+      font-size: calc(var(--cell) * 0.29);
+      font-weight: bold;
+      line-height: 1.2;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #sum.show { display: flex; animation: pop-in .35s ease-out both; }
+
+    /* The pad: a 4×3 block under the board, 3×4 beside it. Keys never go
+       below 64 px (design principle 4). */
+    #tray { flex: 0 0 auto; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; }
+    .pad {
+      --key: 64px;
+      display: grid;
+      grid-template-columns: repeat(4, var(--key));
+      grid-template-areas: "k1 k2 k3 back" "k4 k5 k6 k0" "k7 k8 k9 ok";
+      gap: 8px;
+      padding-bottom: 4px;
+    }
+    body.side .pad { grid-template-columns: repeat(3, var(--key)); grid-template-areas: "k1 k2 k3" "k4 k5 k6" "k7 k8 k9" "back k0 ok"; }
+    @media (min-width: 600px) and (min-height: 700px) { .pad { --key: 80px; gap: 10px; } }
+    .key {
+      width: var(--key);
+      height: var(--key);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 1.8rem;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--shadow);
+      transition: transform .05s, box-shadow .05s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .key:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+    .key:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    .key.confirm { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .key.back { background: #FFB3A0; color: #8A3D2C; border-color: #E58C77; }
+    /* Every block is filled: point at ✓ once, in case some are wrong. */
+    .key.ready { animation: pop .5s ease; box-shadow: 0 0 0 4px #E0A100; }
+
+    /* Visually hidden, still announced by screen readers (aria-live). */
+    .status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+    @keyframes caret { 0% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes pop-in { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+    @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.15); } 100% { transform: scale(1); } }
+    @keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-6px); } 30% { transform: translateX(6px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+    @keyframes rightFlash { 30%,70% { border-color: #96C24E; background: #DFF5CE; } }
+    @keyframes fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
+    @keyframes wiggle { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-12deg) scale(1.25); } 55% { transform: rotate(9deg) scale(1.12); } 80% { transform: rotate(-4deg) scale(1.04); } }
+
+    .overlay {
+      position: fixed; inset: 0; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      z-index: 100; text-align: center; padding: 20px;
+    }
+    .overlay.show { display: flex; }
+    #win-overlay { background: rgba(255,255,255,0.55); justify-content: flex-end; padding-bottom: 12vh; }
+    #settings-overlay, #tutorial-overlay { background: rgba(255,255,255,0.92); }
+
+    .emoji-row { font-size: 4.5rem; display: flex; gap: 18px; margin-bottom: 22px; }
+    .emoji-row button { background: none; border: none; padding: 0; font: inherit; cursor: pointer; animation: pop-in .6s ease-out both; }
+    .emoji-row button:nth-child(2) { animation-delay: .15s; }
+    .emoji-row button:nth-child(3) { animation-delay: .3s; }
+    .emoji-row button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 12px; }
+    .emoji-row button.wiggle { animation: wiggle .5s ease; }
+
+    .settings-card {
+      background: #fff; border: 3px solid var(--border); border-radius: 18px;
+      padding: 22px 26px; box-shadow: 0 10px 28px rgba(0,0,0,0.15);
+      display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 260px;
+    }
+    .settings-card h2 { margin: 0; font-size: 2rem; }
+    .size-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; max-width: 252px; }
+    .size-btn {
+      width: 72px; height: 72px; border: 2px solid var(--border); border-radius: 16px;
+      background: #fff; font-family: inherit; font-size: 1.7rem; cursor: pointer;
+      box-shadow: 0 4px 0 var(--shadow); transition: transform .05s;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; color: var(--text);
+    }
+    .size-btn small { font-size: 0.72rem; }
+    .size-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+    .size-btn.active { box-shadow: 0 0 0 4px var(--accent), 0 4px 0 var(--shadow); }
+
+    .confetti { position: fixed; top: 0; left: 0; width: 10px; height: 10px; pointer-events: none; z-index: 101; animation: fall linear forwards; }
+
+    /* Tutorial: a three-block pyramid plays the whole loop once per scene
+       (which blocks add up, tap the empty one, tap the number). */
+    #tut-stage { position: relative; width: 180px; height: 180px; --cell: 90px; }
+    #tut-stage .block { cursor: default; }
+    .tut-op {
+      position: absolute; width: 36px; height: 36px; border-radius: 50%; z-index: 1;
+      background: var(--accent); color: #fff; font-size: 1.6rem; font-weight: bold; line-height: 1;
+      display: flex; align-items: center; justify-content: center; opacity: 0;
+    }
+    .tut-op.show { opacity: 1; animation: pop-in .35s ease-out; }
+    #tut-eq { min-height: 1.3em; font-size: 2rem; font-weight: bold; }
+    #tut-key { --key: 64px; pointer-events: none; }
+    #tut-key.pressed { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); background: #FBE9F9; }
+    #tut-hand { position: absolute; left: 0; top: 0; font-size: 2.6rem; line-height: 1; z-index: 2; opacity: 0; pointer-events: none; transition: transform .5s ease, opacity .2s; }
+    #tut-play { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    /* Phone on its side: the sum and the key move beside the pyramid. */
+    @media (max-height: 480px) {
+      #tutorial-overlay .settings-card { padding: 10px 26px; gap: 8px; }
+      #tut-play { display: grid; grid-template-columns: 180px 170px; justify-items: center; }
+      #tut-stage { grid-row: 1 / 3; }
+    }
+    .tut-dots { display: flex; gap: 8px; }
+    .tut-dots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
+    .tut-dots span.on { background: var(--accent); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .block .face, #sum.show, .key.ready, .tut-op.show, .block.selected .face::after { animation: none !important; }
+      #tut-hand { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <a class="top-btn" id="back-btn" href="../index.html" aria-label="Back to LibreToybox home">🏠</a>
+      <div class="logo" role="img" aria-label="Number Pyramid" title="Number Pyramid">
+        <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+          <g stroke-width="2.5">
+            <rect x="14" y="5" width="20" height="18" rx="4" fill="#fff" stroke="#B55FAE"/>
+            <rect x="3" y="25" width="20" height="18" rx="4" fill="#F9C784" stroke="#DE9A47"/>
+            <rect x="25" y="25" width="20" height="18" rx="4" fill="#F9C784" stroke="#DE9A47"/>
+          </g>
+          <g font-family="ui-rounded, sans-serif" font-size="14" font-weight="bold" text-anchor="middle">
+            <text x="24" y="19" fill="#B55FAE">8</text>
+            <text x="13" y="39" fill="#5A3A10">3</text>
+            <text x="35" y="39" fill="#5A3A10">5</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="top-btns">
+      <button class="top-btn" id="help-btn" aria-label="Hint">💡</button>
+      <button class="top-btn" id="new-game" aria-label="New Game">🔄<span class="hold-progress" aria-hidden="true"></span></button>
+      <button class="top-btn" id="settings-btn" aria-label="Settings">⚙️</button>
+      <button class="top-btn" id="tutorial-btn" aria-label="How to Play">❓</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div id="board-area">
+      <div class="grid-wrap">
+        <div id="board" role="group" aria-label="Number pyramid. Each block is the sum of the two blocks below it."></div>
+      </div>
+    </div>
+    <div id="tray"><div class="pad" id="pad" role="group" aria-label="Number pad"></div></div>
+  </main>
+
+  <div class="overlay" id="win-overlay" role="dialog" aria-modal="true" aria-label="You won">
+    <div class="emoji-row" id="emoji-row"></div>
+    <div class="top-btns">
+      <a class="top-btn" id="win-home-btn" href="../index.html" aria-label="Back to LibreToybox home">🏠</a>
+      <button class="top-btn" id="play-again" aria-label="Play Again">🔄</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="settings-overlay" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="settings-card">
+      <h2>⚙️</h2>
+      <div class="size-row" role="radiogroup" aria-label="Difficulty">
+        <button class="size-btn" data-size="easy"   role="radio" aria-label="Easy, 3 rows, addition only">🐣<small>3</small></button>
+        <button class="size-btn" data-size="medium" role="radio" aria-label="Normal, 4 rows, addition and subtraction">🕊️<small>4</small></button>
+        <button class="size-btn" data-size="hard"   role="radio" aria-label="Hard, 5 rows, addition and more subtraction">🦅<small>5</small></button>
+      </div>
+      <button class="top-btn" id="close-settings" aria-label="Close">✕</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="tutorial-overlay" role="dialog" aria-modal="true" aria-label="How to Play">
+    <div class="settings-card">
+      <div class="tut-dots" id="tut-dots" aria-hidden="true"><span></span><span></span></div>
+      <div id="tut-play">
+        <div id="tut-stage" aria-hidden="true"></div>
+        <div id="tut-eq" aria-live="polite"></div>
+        <div class="key" id="tut-key" aria-hidden="true"></div>
+        <div id="tut-hand" aria-hidden="true">👆</div>
+      </div>
+      <div class="top-btns">
+        <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
+        <button class="top-btn" id="tut-next" aria-label="Next">▶️</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===== pyramid-logic =====
+   Config, solver and generator. No DOM in here: scripts/test-pyramid.js runs
+   this block on its own in Node, so keep page code out of it. A pyramid is
+   an array of rows from bottom to top, rows[r][c], with 0 for a blank. The
+   block at (r, c) sits on (r-1, c) and (r-1, c+1). */
+const CONFIG = {
+  // Every difficulty number lives here, ordered easy to hard so
+  // celebrationTiers[indexOf(size)] picks the tier (principles 5 and 9).
+  // `subs` is the allowed [min, max] count of subtractions the solver needs.
+  // `fallback` is a checked puzzle, used only if maxTries runs out.
+  sizes: {
+    easy:   { rows: 3, bottom: [1, 5],  clues: 3, subs: [0, 0], bottomRowClues: true,
+              fallback: [[3, 5, 2], [0, 0], [0]] },
+    medium: { rows: 4, bottom: [1, 6],  clues: 5, subs: [1, 2],
+              fallback: [[1, 1, 6, 0], [0, 7, 0], [0, 15], [0]] },
+    hard:   { rows: 5, bottom: [1, 10], clues: 6, subs: [2, 3],
+              fallback: [[9, 0, 8, 0, 6], [0, 0, 13, 11], [0, 27, 0], [0, 0], [0]] }
+  },
+  maxTries: 300,
+  winDelayMs: 900,   // the blocks bounce row by row before the party (gameId-guarded)
+  // Board geometry for BoardLayout. minCellPx is the floor for tiny phones.
+  maxBoardPx: 560,
+  maxCellPx: 120,
+  minCellPx: 44,
+  // Celebration grows with difficulty. Easy is the suite's baseline.
+  celebrationTiers: [
+    { confetti: 60,  notes: [523.25, 659.25, 783.99] },
+    { confetti: 90,  notes: [523.25, 659.25, 783.99, 1046.50] },
+    { confetti: 130, notes: [523.25, 659.25, 783.99, 1046.50, 1318.51] }
+  ],
+  // Canonical LibreToybox pastel palette, used for confetti (design principle 11).
+  palette: ['#F7A6B9','#F9C784','#FFE66D','#A8E6CF','#8ED3F4','#C3B4F7','#FFB3A0','#C8E88A']
+};
+
+const Pyramid = {
+  // mulberry32: a small seeded generator, so one seed always gives one puzzle.
+  rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  },
+
+  copy(rows) { return rows.map(r => r.slice()); },
+
+  // The next move the known blocks allow, or null. Any addition comes before
+  // every subtraction, and the scan order is fixed, so the step list and the
+  // subtraction count are repeatable. `cells` is [parent, left, right].
+  nextStep(rows) {
+    let sub = null;
+    for (let r = 1; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const P = rows[r][c], L = rows[r - 1][c], R = rows[r - 1][c + 1];
+        const cells = [[r, c], [r - 1, c], [r - 1, c + 1]];
+        if (!P && L && R) return { op: '+', a: L, b: R, value: L + R, target: cells[0], cells };
+        if (sub || !P) continue;
+        if (L && !R) sub = { op: '−', a: P, b: L, value: P - L, target: cells[2], cells };
+        else if (R && !L) sub = { op: '−', a: P, b: R, value: P - R, target: cells[1], cells };
+      }
+    }
+    return sub;
+  },
+
+  // Repeats nextStep() until nothing changes. A finished pyramid was reached
+  // by forced moves only, so its solution is unique.
+  solve(clues) {
+    const rows = this.copy(clues), steps = [];
+    let step;
+    while ((step = this.nextStep(rows))) {
+      if (step.value < 1) break;   // contradictory clues
+      rows[step.target[0]][step.target[1]] = step.value;
+      steps.push(step);
+    }
+    return { solved: this.isComplete(rows), rows, steps, subtractions: steps.filter(s => s.op === '−').length };
+  },
+
+  // Every block is a positive whole number and equals the sum of the two below it.
+  isComplete(rows) {
+    return rows.every((row, r) => row.every((v, c) =>
+      Number.isInteger(v) && v > 0 && (r === 0 || v === rows[r - 1][c] + rows[r - 1][c + 1])));
+  },
+
+  countClues(rows) { return rows.flat().filter(Boolean).length; },
+
+  build(bottom) {
+    const rows = [bottom];
+    while (rows[rows.length - 1].length > 1) {
+      const below = rows[rows.length - 1];
+      rows.push(below.slice(1).map((v, i) => below[i] + v));
+    }
+    return rows;
+  },
+
+  // One attempt: a full solution, then blocks hidden in random order for as
+  // long as the solver can still finish the pyramid.
+  attempt(cfg, rand) {
+    const [lo, hi] = cfg.bottom;
+    const solution = this.build(Array.from({ length: cfg.rows }, () => lo + Math.floor(rand() * (hi - lo + 1))));
+    if (cfg.bottomRowClues) return solution.map((row, r) => row.map(v => (r === 0 ? v : 0)));
+    const clues = this.copy(solution);
+    const order = clues.flatMap((row, r) => row.map((_, c) => [r, c]));
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    let left = order.length;
+    for (const [r, c] of order) {
+      if (left <= cfg.clues) break;
+      clues[r][c] = 0;
+      if (this.solve(clues).solved) left--;
+      else clues[r][c] = solution[r][c];
+    }
+    return clues;
+  },
+
+  matches(cfg, clues) {
+    const s = this.solve(clues);
+    return s.solved && this.countClues(clues) === cfg.clues
+      && s.subtractions >= cfg.subs[0] && s.subtractions <= cfg.subs[1];
+  },
+
+  generate(size, seed, maxTries = CONFIG.maxTries) {
+    const cfg = CONFIG.sizes[size], rand = this.rng(seed);
+    for (let i = 0; i < maxTries; i++) {
+      const clues = this.attempt(cfg, rand);
+      if (this.matches(cfg, clues)) return { clues, solution: this.solve(clues).rows, fallback: false };
+    }
+    const clues = this.copy(cfg.fallback);
+    return { clues, solution: this.solve(clues).rows, fallback: true };
+  }
+};
+/* ===== end pyramid-logic ===== */
+
+// --- Shared modal a11y helper (copied into each game — the suite ships no
+// bundler). Moves focus into an opened overlay, traps Tab within it, closes on
+// Escape, and restores focus to the opener on close (design principle 8). ---
+const Modal = {
+  opener: null, overlay: null, onDismiss: null, handler: null,
+  focusable(el) {
+    return [...el.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(n => n.getClientRects().length > 0);
+  },
+  open(overlay, onDismiss) {
+    this.opener = document.activeElement;
+    this.overlay = overlay;
+    this.onDismiss = onDismiss || null;
+    const items = this.focusable(overlay);
+    (items[0] || overlay).focus({ preventScroll: true });
+    this.handler = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (this.onDismiss) this.onDismiss(); else this.close();
+      } else if (e.key === 'Tab') {
+        const f = this.focusable(overlay);
+        if (!f.length) { e.preventDefault(); return; }
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', this.handler, true);
+  },
+  close() {
+    if (this.handler) document.removeEventListener('keydown', this.handler, true);
+    this.handler = null;
+    const opener = this.opener;
+    this.opener = this.overlay = this.onDismiss = null;
+    if (opener && opener.focus) opener.focus({ preventScroll: true });
+  }
+};
+
+/* ===== shared:board-layout v1 =====
+   Board + tray layout for shape-fit/, through-the-woods/ and
+   number-pyramid/, copied into each like piece-drag and checked the
+   same way by scripts/check-design.js. Two arrangements are solved for
+   the largest board that fits the viewport together with its tray:
+     stack : header row on top, tray under the board
+     side  : header as a left column, tray right of the board (body.side)
+   The bigger board wins and a tie keeps stack, so a screen with room to
+   spare keeps the standard layout. If neither fits at cfg.minCellPx,
+   the page stacks at the floor and scrolls (body.cramped).
+   The host provides mainEl, headerEl, gridWrap, board, tray, N and cfg
+   (maxBoardPx, maxCellPx, minCellPx), and sizes its tray slots off
+   --cell. */
+const BoardLayout = {
+  fit(h) {
+    const body = document.body, root = document.documentElement;
+    // .grid-wrap's border + padding: constant, so measure it rather than
+    // hard-coding a copy of the CSS here.
+    const chrome = Math.max(0, h.gridWrap.offsetWidth - h.board.clientWidth);
+    const floor = h.cfg.minCellPx * h.N + chrome;
+    // Read the viewport with the board at its floor. A board left at the
+    // previous size's cell (a 4×4 cell on a fresh 6×6 board) can be wider
+    // than the screen, and a mobile browser then zooms out and reports a
+    // taller innerHeight than the screen really has.
+    body.classList.remove('cramped');
+    this.apply(h, floor, chrome);
+    const vw = root.clientWidth, vh = window.innerHeight;
+    if (!vw || !vh) return;
+
+    const stack = this.solve(h, false, vw, vh, floor, chrome);
+    const side = this.solve(h, true, vw, vh, floor, chrome);
+    let best = side.ok && (!stack.ok || side.s > stack.s) ? side : stack;
+    if (!best.ok) best = { side: false, s: floor, trayW: '' };
+    body.classList.toggle('side', best.side);
+    h.tray.style.width = best.trayW;
+    this.apply(h, best.s, chrome);
+    body.classList.toggle('cramped', !best.ok);
+  },
+
+  // Largest board side for one arrangement. The tray's height is a
+  // function of --cell, and it steps whenever smaller slots fit more of
+  // them per row; as the board grows the tray never gets shorter (and
+  // in side its column only gets narrower), so "fits" flips exactly
+  // once and a binary search finds it. 10 steps take a 560 px range
+  // below 1 px.
+  solve(h, side, vw, vh, floor, chrome) {
+    document.body.classList.toggle('side', side);
+    h.tray.style.width = '';
+    const cs = getComputedStyle(h.mainEl);
+    const gap = parseFloat(side ? cs.columnGap : cs.rowGap) || 0;
+    // From the viewport, not main's own box: main's height depends on
+    // body.cramped, which fit() sets.
+    const availW = vw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      - (side ? h.headerEl.offsetWidth + gap : 0);
+    const availH = vh - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      - (side ? 0 : h.headerEl.offsetHeight);
+    const t = h.tray;
+    let trayW = '';
+    const fitsAt = (s) => {
+      this.apply(h, s, chrome);
+      if (!side) return s <= availW && s + gap + t.offsetHeight <= availH;
+      const w = Math.floor(availW - s);
+      trayW = Math.max(0, w) + 'px';
+      t.style.width = trayW;
+      // Layout sizes (offset*), so a slot mid deal-pop can't skew them.
+      // Compared against w itself: a flex item never shrinks below its
+      // widest child, so the tray's own width can't show the overflow.
+      const widest = Math.max(0, ...[...t.children].map(c => c.offsetWidth));
+      return s <= availH && widest <= w && t.offsetHeight <= availH;
+    };
+    const cap = Math.max(floor, Math.min(h.cfg.maxBoardPx, h.cfg.maxCellPx * h.N + chrome,
+      side ? availH : availW));
+    let s = cap;
+    if (!fitsAt(s)) {
+      let lo = floor, hi = cap;
+      for (let i = 0; i < 10 && hi - lo > 0.5; i++) {
+        const mid = (lo + hi) / 2;
+        if (fitsAt(mid)) lo = mid; else hi = mid;
+      }
+      s = lo;
+    }
+    return { side, s, ok: fitsAt(s), trayW };
+  },
+
+  // Sizes the board to `s` px (outer, including .grid-wrap's chrome) and
+  // publishes the matching --cell that everything else calc()s from, plus
+  // --board-w for the widths that grow with a big board.
+  apply(h, s, chrome) {
+    const cell = Math.max(h.cfg.minCellPx, (s - chrome) / h.N);
+    const w = cell * h.N + chrome;
+    h.gridWrap.style.width = w + 'px';
+    document.documentElement.style.setProperty('--cell', cell + 'px');
+    document.documentElement.style.setProperty('--board-w', w + 'px');
+  }
+};
+/* ===== end shared:board-layout v1 ===== */
+
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="3"/><rect x="4" y="11" width="16" height="11" rx="3" fill="currentColor"/></svg>';
+
+const App = {
+  size: 'easy',
+  seed: 0,
+  clues: null, solution: null,   // rows from bottom to top, clues with 0 for a blank
+  values: null,                  // what the board shows now, clues included
+  blocks: null,                  // block buttons, same [r][c] shape
+  sel: null,                     // [r, c] of the block taking digits, or null
+  fresh: false,                  // true until the first key after a tap: that key replaces the old number
+  hint: null,                    // { step, stage } from Pyramid.nextStep()
+  maxDigits: 2,
+  won: false,
+  gameId: 0,
+  tutRun: 0,
+  tutScene: 0,
+  audioCtx: null,
+
+  emojiSets: [
+    ['🎉', '🌟', '🏆'],
+    ['🎈', '🌈', '🎊'],
+    ['🥳', '✨', '🍭']
+  ],
+
+  init() {
+    this.cacheDOM();
+    this.buildPad();
+    this.bindEvents();
+    // A link ending in #seed=42&level=hard deals that exact puzzle first. It
+    // is a hash because a ?query would miss the offline cache.
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (Object.hasOwn(CONFIG.sizes, params.get('level') || '')) this.size = params.get('level');
+    this.updateSizeButtons();
+    this.newGame(false, /^\d+$/.test(params.get('seed') || '') ? Number(params.get('seed')) : undefined);
+    this.setupPWA();
+  },
+
+  cacheDOM() {
+    this.mainEl = document.querySelector('main');
+    this.headerEl = document.querySelector('header');
+    this.gridWrap = document.querySelector('.grid-wrap');
+    this.board = document.getElementById('board');
+    this.tray = document.getElementById('tray');
+    this.pad = document.getElementById('pad');
+    this.cfg = CONFIG;   // BoardLayout reads its limits from here
+    this.status = document.getElementById('status');
+    this.helpBtn = document.getElementById('help-btn');
+    this.winOverlay = document.getElementById('win-overlay');
+    this.newGameBtn = document.getElementById('new-game');
+    this.playAgainBtn = document.getElementById('play-again');
+    this.settingsOverlay = document.getElementById('settings-overlay');
+    this.settingsBtn = document.getElementById('settings-btn');
+    this.closeSettingsBtn = document.getElementById('close-settings');
+    this.tutorialOverlay = document.getElementById('tutorial-overlay');
+    this.tutorialBtn = document.getElementById('tutorial-btn');
+    this.closeTutorialBtn = document.getElementById('close-tutorial');
+  },
+
+  buildPad() {
+    ['1','2','3','back','4','5','6','0','7','8','9','ok'].forEach(k => {
+      const b = document.createElement('button');
+      b.dataset.key = k;
+      b.style.gridArea = /\d/.test(k) ? 'k' + k : k;
+      if (k === 'back') { b.className = 'key back'; b.textContent = '⌫'; b.setAttribute('aria-label', 'Delete'); }
+      else if (k === 'ok') { b.className = 'key confirm'; b.textContent = '✓'; b.setAttribute('aria-label', 'Check'); this.okKey = b; }
+      else { b.className = 'key'; b.textContent = k; b.setAttribute('aria-label', 'Number ' + k); }
+      this.pad.appendChild(b);
+    });
+  },
+
+  bindEvents() {
+    this.bindNewGameHold();
+    this.helpBtn.addEventListener('click', () => this.useHint());
+    this.playAgainBtn.addEventListener('click', () => this.newGame(true));
+    this.settingsBtn.addEventListener('click', () => this.openSettings());
+    this.closeSettingsBtn.addEventListener('click', () => this.closeSettings());
+    this.settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === this.settingsOverlay) this.closeSettings();
+    });
+    this.tutorialBtn.addEventListener('click', () => this.openTutorial());
+    this.closeTutorialBtn.addEventListener('click', () => this.closeTutorial());
+    document.getElementById('tut-next').addEventListener('click', () => this.playTutorial(1 - this.tutScene));
+    this.tutorialOverlay.addEventListener('click', (e) => {
+      if (e.target === this.tutorialOverlay) this.closeTutorial();
+    });
+    this.settingsOverlay.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.setSize(btn.dataset.size));
+    });
+    // One delegated handler covers mouse, touch and pen; real buttons also
+    // fire click on Enter/Space. A tap beside the blocks and keys lets go of
+    // the chosen block.
+    this.mainEl.addEventListener('click', (e) => {
+      const key = e.target.closest('.key'), block = e.target.closest('.block');
+      if (key) this.onKey(key.dataset.key);
+      else if (block) this.tapBlock(+block.dataset.r, +block.dataset.c);
+      else this.select(null);
+    });
+    // Physical-keyboard parity (design principle 8): digits, Backspace,
+    // Escape, and arrows to walk between blocks.
+    document.addEventListener('keydown', (e) => {
+      if (Modal.overlay || this.won || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key;
+      if (/^\d$/.test(k) || k === 'Backspace') {
+        e.preventDefault();
+        // Typing on a focused open block chooses it first.
+        const f = document.activeElement.closest('.block.open');
+        if (f && !f.classList.contains('selected')) this.select([+f.dataset.r, +f.dataset.c]);
+        this.onKey(k === 'Backspace' ? 'back' : k);
+      } else if (k === 'Escape') this.select(null);
+      else if (k.startsWith('Arrow')) this.moveFocus(e);
+      else if (k === 'Enter' && !document.activeElement.closest('button, a')) this.check();
+    });
+    let relayout = null;
+    const onResize = () => {
+      if (relayout) return;
+      relayout = requestAnimationFrame(() => { relayout = null; BoardLayout.fit(this); });
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+  },
+
+  moveFocus(e) {
+    const at = document.activeElement.closest('#board .block');
+    if (!at) return;
+    e.preventDefault();
+    const r = +at.dataset.r, c = +at.dataset.c;
+    const [nr, nc] = { ArrowLeft: [r, c - 1], ArrowRight: [r, c + 1], ArrowDown: [r - 1, c], ArrowUp: [r + 1, Math.min(c, this.N - r - 2)] }[e.key];
+    const next = this.blocks[nr] && this.blocks[nr][nc];
+    if (next) next.focus();
+  },
+
+  // New Game requires a deliberate hold, not a quick tap, so an accidental
+  // tap can't silently wipe progress. A quick tap/keypress does nothing;
+  // only a sustained HOLD_MS hold deals a new pyramid.
+  bindNewGameHold() {
+    const HOLD_MS = 500;
+    const btn = this.newGameBtn;
+    const ring = btn.querySelector('.hold-progress');
+    let timer = null, raf = null, startTime = null, startPt = null, active = false;
+
+    const tick = () => {
+      const pct = Math.min(100, ((performance.now() - startTime) / HOLD_MS) * 100);
+      ring.style.background = `conic-gradient(rgba(181,95,174,0.85) ${pct}%, transparent ${pct}%)`;
+      if (pct < 100) raf = requestAnimationFrame(tick);
+    };
+    const start = () => {
+      if (active) return;
+      active = true;
+      startTime = performance.now();
+      btn.classList.add('holding');
+      tick();
+      timer = setTimeout(() => {
+        active = false;
+        btn.classList.remove('holding');
+        if (navigator.vibrate) navigator.vibrate(40);
+        this.newGame(true);
+      }, HOLD_MS);
+    };
+    const cancel = () => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      if (raf) cancelAnimationFrame(raf);
+      btn.classList.remove('holding');
+      ring.style.background = '';
+    };
+
+    btn.addEventListener('pointerdown', (e) => { startPt = { x: e.clientX, y: e.clientY }; start(); });
+    btn.addEventListener('pointermove', (e) => {
+      if (!active || !startPt) return;
+      if (Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y) > 10) cancel();
+    });
+    btn.addEventListener('pointerup', cancel);
+    btn.addEventListener('pointercancel', cancel);
+    btn.addEventListener('pointerleave', cancel);
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); }
+    });
+    btn.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') cancel();
+    });
+  },
+
+  newGame(animated, seed) {
+    this.gameId++;
+    this.won = false;
+    this.sel = null;
+    this.hint = null;
+    this.winOverlay.classList.remove('show');
+    Modal.close();
+    if (animated) this.audioSwoosh();
+    this.seed = seed === undefined ? Math.floor(Math.random() * 4294967296) : seed;
+    const cfg = CONFIG.sizes[this.size];
+    const puzzle = Pyramid.generate(this.size, this.seed);
+    this.clues = puzzle.clues;
+    this.solution = puzzle.solution;
+    this.values = Pyramid.copy(puzzle.clues);
+    this.N = cfg.rows;
+    // As many digits as the level's largest possible top block has.
+    this.maxDigits = String(cfg.bottom[1] * 2 ** (cfg.rows - 1)).length;
+    this.renderBoard(animated);
+    BoardLayout.fit(this);
+    this.updateStatus('Tap an empty block, then type its number.');
+  },
+
+  renderBoard(animated) {
+    this.board.innerHTML = '';
+    this.board.dataset.seed = this.seed;   // the number to put in a #seed= link
+    this.board.style.setProperty('--n', this.N);
+    this.blocks = this.clues.map((row, r) => row.map((clue, c) => {
+      const b = document.createElement('button');
+      b.className = 'block ' + (clue ? 'clue' : 'open');
+      b.dataset.r = r;
+      b.dataset.c = c;
+      b.style.setProperty('--r', r);
+      b.style.setProperty('--c', c);
+      b.innerHTML = `<span class="face"><span class="num"></span>${clue ? LOCK_SVG : ''}</span>`;
+      if (animated) {
+        b.classList.add('deal');
+        b.firstChild.style.animationDelay = (r * 90 + c * 30) + 'ms';
+        b.addEventListener('animationend', () => { b.classList.remove('deal'); b.firstChild.style.animationDelay = ''; }, { once: true });
+      }
+      this.board.appendChild(b);
+      return b;
+    }));
+    this.sumEl = document.createElement('div');
+    this.sumEl.id = 'sum';
+    this.sumEl.setAttribute('aria-hidden', 'true');   // useHint() announces it in #status
+    this.board.appendChild(this.sumEl);
+    this.eachBlock((b, r, c) => this.renderBlock(r, c));
+    this.updateReady();
+  },
+
+  eachBlock(fn) { this.blocks.forEach((row, r) => row.forEach((b, c) => fn(b, r, c))); },
+
+  renderBlock(r, c) {
+    const b = this.blocks[r][c], v = this.values[r][c], face = b.firstChild;
+    const wrong = b.classList.contains('wrong');
+    face.querySelector('.num').textContent = v || '';
+    face.classList.toggle('long', v > 99);
+    b.classList.toggle('empty', !v);
+    const badge = face.querySelector('.badge');
+    if (wrong && !badge) face.insertAdjacentHTML('beforeend', '<span class="badge" aria-hidden="true">🤔</span>');
+    else if (!wrong && badge) badge.remove();
+    b.setAttribute('aria-label', `Row ${r + 1} from the bottom, block ${c + 1}: ${v || 'empty'}`
+      + (this.clues[r][c] ? ', locked' : '') + (wrong ? ', look again' : ''));
+  },
+
+  // Restarts a one-shot animation class.
+  replay(el, cls) {
+    el.classList.remove('deal', 'pop', 'shake', 'right');
+    el.firstChild.style.animationDelay = '';
+    void el.offsetWidth;
+    el.classList.add(cls);
+  },
+
+  // ---- Entering numbers ----
+
+  // The chosen block stays chosen while a number is typed, because it can
+  // have up to three digits. A second tap, a tap beside it, or ✓ lets go.
+  select(at) {
+    if (this.sel) this.blocks[this.sel[0]][this.sel[1]].classList.remove('selected');
+    this.sel = at;
+    this.fresh = true;
+    if (at) this.blocks[at[0]][at[1]].classList.add('selected');
+  },
+
+  tapBlock(r, c) {
+    if (this.won) return;
+    if (this.clues[r][c]) {
+      this.replay(this.blocks[r][c], 'shake');
+      this.audioOops();
+      return;
+    }
+    const same = this.sel && this.sel[0] === r && this.sel[1] === c;
+    this.select(same ? null : [r, c]);
+    this.playTone({ freq: same ? 330 : 440, duration: 60, peakGain: 0.1 });
+  },
+
+  onKey(k) {
+    if (this.won) return;
+    if (k === 'ok') { this.check(); return; }
+    if (!this.sel) { this.showEmpty(); return; }
+    const [r, c] = this.sel;
+    const old = this.values[r][c];
+    let next;
+    if (k === 'back') next = this.fresh ? 0 : Math.floor(old / 10);
+    else next = (this.fresh ? 0 : old) * 10 + Number(k);
+    // No leading zero, and no more digits than this level can need.
+    if (k !== 'back' && (next === 0 || String(next).length > this.maxDigits)) {
+      this.replay(this.blocks[r][c], 'shake');
+      this.audioOops();
+      return;
+    }
+    this.fresh = false;
+    if (k === 'back') this.playTone({ freq: 300, duration: 60, peakGain: 0.07 });
+    else this.playTone({ freq: 520, duration: 60, peakGain: 0.1 });
+    this.values[r][c] = next;
+    this.blocks[r][c].classList.remove('wrong');
+    if (next) this.replay(this.blocks[r][c], 'pop');
+    this.renderBlock(r, c);
+    this.afterChange();
+  },
+
+  // A key with no block chosen: point at the blocks that want a number.
+  showEmpty() {
+    this.eachBlock((b, r, c) => { if (!this.values[r][c]) this.replay(b, 'pop'); });
+    this.audioOops();
+    this.updateStatus('Tap a block first.');
+  },
+
+  afterChange() {
+    if (this.hint) {
+      const [r, c] = this.hint.step.target;
+      if (this.values[r][c] === this.hint.step.value) this.clearHint();
+    }
+    this.updateReady();
+    if (Pyramid.isComplete(this.values)) this.win();
+  },
+
+  updateReady() {
+    this.okKey.classList.toggle('ready', this.values.flat().every(Boolean) && !Pyramid.isComplete(this.values));
+  },
+
+  // ---- ✓ Check and 💡 Hint ----
+
+  // The solution is unique, so "wrong" is simply "not the solution number".
+  check() {
+    if (this.won) return;
+    this.select(null);
+    let wrong = 0, right = 0;
+    this.eachBlock((b, r, c) => {
+      const v = this.values[r][c];
+      if (this.clues[r][c] || !v) return;
+      const bad = v !== this.solution[r][c];
+      b.classList.toggle('wrong', bad);
+      this.renderBlock(r, c);
+      this.replay(b, bad ? 'shake' : 'right');
+      if (bad) wrong++; else right++;
+    });
+    if (!wrong && !right) { this.showEmpty(); return; }
+    if (wrong) this.audioOops(); else this.audioRight();
+    this.updateStatus(wrong ? `${wrong} to look at again, ${right} right.` : `All ${right} right so far.`);
+  },
+
+  // First press: ring the next group the solver would use. Second press:
+  // show its sum or subtraction. Works from the clues and the correct
+  // entries, so a wrong number never leads the hint astray.
+  useHint() {
+    if (this.won) return;
+    if (!this.hint) {
+      const known = this.values.map((row, r) => row.map((v, c) => (v === this.solution[r][c] ? v : 0)));
+      this.hint = { step: Pyramid.nextStep(known), stage: 1 };
+      this.updateStatus('Look at these three blocks.');
+    } else {
+      this.hint.stage = 2;
+      const s = this.hint.step;
+      this.sumEl.innerHTML = `<span>${s.a} ${s.op} ${s.b}</span><span>= ${s.value}</span>`;
+      this.sumEl.classList.remove('show');
+      void this.sumEl.offsetWidth;
+      this.sumEl.classList.add('show');
+      this.updateStatus(`${s.a} ${s.op === '+' ? 'plus' : 'minus'} ${s.b} is ${s.value}.`);
+    }
+    const { cells, target } = this.hint.step;
+    cells.forEach(([r, c]) => {
+      this.blocks[r][c].classList.add('hint');
+      this.replay(this.blocks[r][c], 'pop');
+    });
+    this.blocks[target[0]][target[1]].classList.add('hint-target');
+    this.playTone({ type: 'triangle', freq: 740, duration: 140, peakGain: 0.12 });
+  },
+
+  clearHint() {
+    this.hint = null;
+    this.sumEl.classList.remove('show');
+    this.eachBlock(b => b.classList.remove('hint', 'hint-target'));
+  },
+
+  // ---- Winning ----
+
+  win() {
+    this.won = true;
+    this.select(null);
+    this.clearHint();
+    this.audioRight();
+    // The rows light up from the bottom to the top, then the party starts.
+    this.eachBlock((b, r) => {
+      b.classList.remove('wrong', 'pop', 'deal', 'shake', 'right');
+      b.classList.add('won');
+      b.firstChild.style.animationDelay = r * 110 + 'ms';
+    });
+    const gen = this.gameId;
+    setTimeout(() => { if (gen === this.gameId) this.celebrate(); }, CONFIG.winDelayMs);
+  },
+
+  celebrate() {
+    this.won = true;
+    const tier = CONFIG.celebrationTiers[Object.keys(CONFIG.sizes).indexOf(this.size)];
+    this.audioWin(tier.notes);
+    this.updateStatus('You finished the pyramid! Hooray!');
+    this.renderWinEmojis();
+    this.winOverlay.classList.add('show');
+    Modal.open(this.winOverlay, () => this.newGame(true));
+    for (let i = 0; i < tier.confetti; i++) {
+      const conf = document.createElement('div');
+      conf.className = 'confetti';
+      conf.style.left = Math.random() * 100 + 'vw';
+      conf.style.background = CONFIG.palette[Math.floor(Math.random() * CONFIG.palette.length)];
+      conf.style.width = (6 + Math.random() * 8) + 'px';
+      conf.style.height = (6 + Math.random() * 8) + 'px';
+      conf.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+      conf.style.animationDelay = (Math.random() * 0.8) + 's';
+      document.body.appendChild(conf);
+      setTimeout(() => conf.remove(), 4500);
+    }
+  },
+
+  renderWinEmojis() {
+    const row = document.getElementById('emoji-row');
+    const set = this.emojiSets[Math.floor(Math.random() * this.emojiSets.length)];
+    row.innerHTML = set.map(e => `<button>${e}</button>`).join('');
+    // Poking a celebration emoji wiggles it and chirps — a tiny toy.
+    row.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      btn.classList.remove('wiggle');
+      void btn.offsetWidth;
+      btn.classList.add('wiggle');
+      this.audioEmoji();
+    }));
+  },
+
+  openSettings() { this.settingsOverlay.classList.add('show'); this.updateSizeButtons(); Modal.open(this.settingsOverlay, () => this.closeSettings()); },
+  closeSettings() { this.settingsOverlay.classList.remove('show'); Modal.close(); },
+
+  setSize(size) {
+    if (size === this.size) { this.closeSettings(); return; }
+    this.size = size;
+    this.updateSizeButtons();
+    // Close first so the re-deal is visible, never a silent reset behind the
+    // overlay (design principle 9).
+    this.closeSettings();
+    this.newGame(true);
+  },
+
+  updateSizeButtons() {
+    this.settingsOverlay.querySelectorAll('.size-btn').forEach(btn => {
+      const active = btn.dataset.size === this.size;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  },
+
+  openTutorial() {
+    this.tutorialOverlay.classList.add('show');
+    Modal.open(this.tutorialOverlay, () => this.closeTutorial());
+    this.playTutorial(0);
+  },
+  closeTutorial() { this.tutRun++; this.tutorialOverlay.classList.remove('show'); Modal.close(); },
+
+  // ---- Tutorial ----
+
+  // Two wordless scenes on 3, 5 and 8: two blocks add up to the one above,
+  // and the same three blocks give a missing lower one by subtraction. Each
+  // plays once; ▶️ goes on and 🔁 starts over.
+  playTutorial(scene) {
+    this.tutScene = scene;
+    const run = ++this.tutRun;
+    const s = [
+      { blank: 'top',   op: '+', sum: '3 + 5', value: 8, opAt: [72, 117] },
+      { blank: 'right', op: '−', sum: '8 − 3', value: 5, opAt: [50, 72] }
+    ][scene];
+    const $ = (id) => document.getElementById(id);
+    const stage = $('tut-stage'), hand = $('tut-hand'), key = $('tut-key'), eq = $('tut-eq');
+    const block = (name, r, c, v) => `<div class="block ${s.blank === name ? 'open empty' : 'clue'}" data-name="${name}" style="--r:${r};--c:${c}">`
+      + `<span class="face"><span class="num">${s.blank === name ? '' : v}</span>${s.blank === name ? '' : LOCK_SVG}</span></div>`;
+    stage.innerHTML = block('left', 0, 0, 3) + block('right', 0, 1, 5) + block('top', 1, 0, 8)
+      + `<div class="tut-op" style="left:${s.opAt[0]}px;top:${s.opAt[1]}px">${s.op}</div>`;
+    const blank = stage.querySelector('.open'), op = stage.querySelector('.tut-op');
+    const next = $('tut-next');
+    [...$('tut-dots').children].forEach((d, i) => d.classList.toggle('on', i === scene));
+    next.textContent = scene ? '🔁' : '▶️';
+    next.setAttribute('aria-label', scene ? 'Play again' : 'Next');
+    key.textContent = s.value;
+    key.classList.remove('pressed');
+    eq.textContent = '';
+    hand.style.opacity = 0;
+
+    const pointAt = (el) => {
+      const box = $('tut-play').getBoundingClientRect(), t = el.getBoundingClientRect();
+      hand.style.transform = `translate(${t.left - box.left + t.width / 2 - 14}px, ${t.top - box.top + t.height / 2}px)`;
+    };
+    const fill = () => {
+      blank.classList.remove('empty', 'selected');
+      blank.querySelector('.num').textContent = s.value;
+      eq.textContent = `${s.sum} = ${s.value}`;
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { op.classList.add('show'); fill(); return; }
+
+    const at = (ms, fn) => setTimeout(() => { if (run === this.tutRun) fn(); }, ms);
+    pointAt(key);
+    at(500, () => {
+      stage.querySelectorAll('.clue').forEach(b => this.replay(b, 'pop'));
+      op.classList.add('show');
+      eq.textContent = s.sum;
+    });
+    at(1500, () => { hand.style.opacity = 1; pointAt(blank); });
+    at(2100, () => { blank.classList.add('selected'); this.playTone({ freq: 440, duration: 60, peakGain: 0.1 }); });
+    at(2700, () => pointAt(key));
+    at(3300, () => { key.classList.add('pressed'); });
+    at(3450, () => {
+      key.classList.remove('pressed');
+      fill();
+      this.replay(blank, 'right');
+      this.audioRight();
+    });
+    at(4000, () => { hand.style.opacity = 0; });
+  },
+
+  updateStatus(msg) { this.status.textContent = msg; },
+
+  setupPWA() {
+    // The whole toybox is one PWA: a single shared manifest
+    // (../manifest.webmanifest, linked in <head>) and one root-scoped
+    // service worker. Browsers reject blob:/data: worker scripts and
+    // file:// has no SW support, so register only over http(s).
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('../sw.js').then((root) => {
+        // Drop any old per-game worker from before unification so the one
+        // root worker controls this page (longest scope wins).
+        navigator.serviceWorker.getRegistrations().then((regs) =>
+          regs.forEach((r) => {
+            if (r !== root && r.scope.startsWith(root.scope) && r.scope !== root.scope) r.unregister();
+          })
+        );
+        // The browser checks for a new sw.js only when a page loads. A tablet
+        // often resumes the app without loading a page, so check on resume too.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') root.update().catch(() => {});
+        });
+      }).catch(() => {});
+    }
+  },
+
+  ensureAudio() {
+    if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+  },
+
+  playTone({ type = 'sine', freq = 440, duration = 100, startGain = 0.0001, peakGain = 0.15 }) {
+    this.ensureAudio();
+    const ctx = this.audioCtx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(startGain, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(peakGain, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration / 1000);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration / 1000 + 0.02);
+  },
+
+  // Rising two-note chime for correct numbers.
+  audioRight() {
+    this.playTone({ type: 'sine', freq: 660, duration: 90, peakGain: 0.16 });
+    setTimeout(() => this.playTone({ type: 'sine', freq: 990, duration: 110, peakGain: 0.14 }), 90);
+  },
+
+  // Gentle "hmm", not a punitive buzz (design principle 3).
+  audioOops() { this.playTone({ type: 'sine', freq: 240, duration: 160, peakGain: 0.1 }); },
+
+  audioEmoji() {
+    const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)]; // pentatonic chirp
+    this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
+  },
+
+  audioSwoosh() {
+    this.ensureAudio();
+    const ctx = this.audioCtx;
+    const bufferSize = ctx.sampleRate * 0.1;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+    src.connect(gain).connect(ctx.destination);
+    src.start();
+  },
+
+  audioWin(notes) {
+    notes.forEach((freq, i) => {   // C-E-G major arpeggio, extended at higher difficulty
+      setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
+    });
+  }
+};
+
+App.init();
+</script>
+</body>
+</html>
