@@ -30,9 +30,29 @@ const sharedCopies = new Map(); // name -> [{ file, version, lines }]
 
 // The unified service worker lives once at the repo root (scope "/"), not per
 // game directory. Check it exists a single time, relative to this script.
-if (!fs.existsSync(path.join(__dirname, '..', 'sw.js'))) {
+const ROOT = path.join(__dirname, '..');
+let precached = [];
+if (!fs.existsSync(path.join(ROOT, 'sw.js'))) {
   console.error('sw.js: missing root service worker (the unified PWA needs one at the repo root)');
   errors++;
+} else {
+  // PAGES is what an install downloads, so every page has to be in it.
+  const list = /const PAGES = \[([^\]]*)\]/.exec(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'));
+  if (list) precached = [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  else { console.error('sw.js: PAGES array not found'); errors++; }
+  for (const p of precached) {
+    if (!fs.existsSync(path.join(ROOT, p, 'index.html'))) {
+      // One missing file makes every install and update fail.
+      console.error(`sw.js: PAGES lists ${p}, which has no index.html`);
+      errors++;
+    }
+  }
+}
+
+// Installing from any page must install the whole toybox, opening on the hub.
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+for (const key of ['id', 'start_url', 'scope']) {
+  if (manifest[key] !== '/') { console.error(`manifest.webmanifest: ${key} must be "/"`); errors++; }
 }
 
 for (const file of files) {
@@ -45,6 +65,10 @@ for (const file of files) {
   if (!/<link\s+rel="manifest"[^>]*\bhref="[^"]*manifest\.webmanifest"/i.test(html)) {
     fail('missing <link rel="manifest" href="...manifest.webmanifest"> (every page must link the shared manifest)');
   }
+
+  const dir = path.relative(ROOT, path.dirname(path.resolve(file))).split(path.sep).join('/');
+  if (!precached.includes(dir ? dir + '/' : './')) fail('not in the PAGES array of sw.js, so it would not be installed');
+  if (!html.includes('/* ===== shared:pwa v')) fail('missing the shared:pwa block (installs and updates the toybox)');
 
   // Every modal overlay must expose dialog semantics (AUDIT B4). Match each
   // element carrying class="overlay" and confirm the same tag sets role="dialog".

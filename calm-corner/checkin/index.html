@@ -152,7 +152,6 @@ const App = {
     this.cacheDOM();
     this.renderFaces();
     this.bindEvents();
-    this.setupPWA();
   },
 
   cacheDOM() {
@@ -203,23 +202,6 @@ const App = {
     this.status.textContent = 'Cleared.';
   },
 
-  setupPWA() {
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('../../sw.js').then((root) => {
-        navigator.serviceWorker.getRegistrations().then((regs) =>
-          regs.forEach((r) => {
-            if (r !== root && r.scope.startsWith(root.scope) && r.scope !== root.scope) r.unregister();
-          })
-        );
-        // The browser checks for a new sw.js only when a page loads. A tablet
-        // often resumes the app without loading a page, so check on resume too.
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') root.update().catch(() => {});
-        });
-      }).catch(() => {});
-    }
-  },
-
   ensureAudio() {
     if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
@@ -247,5 +229,57 @@ const App = {
 
 App.init();
 </script>
+  <script>
+    /* ===== shared:pwa v1 =====
+       Installs and updates the whole toybox, from whichever page is open.
+       Copied into every page and checked by scripts/check-design.js. The one
+       worker, sw.js, sits next to the shared manifest, so its address comes
+       from the manifest link and this block is the same at every depth.
+       Browsers reject blob:/data: workers and file:// has none, so it runs
+       only over http(s). */
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      const sw = navigator.serviceWorker;
+      const workerURL = new URL('sw.js', document.querySelector('link[rel="manifest"]').href);
+
+      // Registers the worker (again, if its first install broke off) and asks
+      // the server for a newer one. Safe to call at any time.
+      const check = () => sw.register(workerURL).then((root) => root.update()).catch(() => {});
+
+      // Pages that hold no state (the hubs, <body data-reload-on-update>)
+      // reload when a new version takes over. Games never do, because that
+      // would end a child's round; they are new the next time they open. The
+      // very first install changes nothing on screen, so it is skipped.
+      if ('reloadOnUpdate' in document.body.dataset) {
+        let hadWorker = !!sw.controller;
+        sw.addEventListener('controllerchange', () => {
+          if (hadWorker) location.reload();
+          hadWorker = true;
+        });
+      }
+
+      check();
+      // The browser itself looks for updates only when a page loads. A tablet
+      // can keep one page open for days, so also check when the app comes
+      // back to the front, when the network returns, and every hour in use.
+      const checkIfVisible = () => { if (document.visibilityState === 'visible') check(); };
+      document.addEventListener('visibilitychange', checkIfVisible);
+      window.addEventListener('online', check);
+      window.addEventListener('appinstalled', check);
+      setInterval(checkIfVisible, 60 * 60 * 1000);
+
+      // The installed app asks the browser not to clear its saved games when
+      // the device runs low on space.
+      const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      if (installed && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+      // Drop per-game workers from before the toybox became one app, so the
+      // one root worker controls every page.
+      const rootScope = new URL('./', workerURL).href;
+      sw.getRegistrations().then((regs) => regs.forEach((r) => {
+        if (r.scope !== rootScope && r.scope.startsWith(rootScope)) r.unregister();
+      })).catch(() => {});
+    }
+    /* ===== end shared:pwa v1 ===== */
+  </script>
 </body>
 </html>

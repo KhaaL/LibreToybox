@@ -25,8 +25,8 @@ Play now: https://toybox.khalid.se/ or https://khaal.github.io/LibreToybox/
 
 - **Locally:** open any game's `index.html` directly in a browser — everything works at `file://` with no server.
 - **Hosted:** live at [toybox.khalid.se](https://toybox.khalid.se/), auto-deployed to GitHub Pages by [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`.
-- **Install:** the whole toybox installs as one app, **LibreToybox**, from any page ("Add to Home Screen" or the browser's install button). The first visit downloads every game and Calm Corner tool, so all of them work offline afterwards.
-- **Updates:** the installed app checks for a new version each time it opens or comes back to the foreground. When online, it downloads every game's new version in the background, so the offline copies stay current. A game that is open keeps running; it shows the new version the next time it opens.
+- **Install:** the whole toybox installs as one app, **LibreToybox**, from any page ("Add to Home Screen" or the browser's install button). It always includes the hub, every game and Calm Corner, and all of them work offline afterwards. On iPhone and iPad, open the installed app once while online, because it downloads its own copy.
+- **Updates:** the installed app checks for a new version when it opens, when it comes back to the front, when the network returns, and every hour in use. It downloads all games in the background and switches only when every one has arrived. A game that is open keeps running; it shows the new version the next time it opens.
 
 ## Philosophy
 
