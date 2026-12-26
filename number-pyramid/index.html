@@ -357,9 +357,9 @@
     <div class="settings-card">
       <h2>⚙️</h2>
       <div class="size-row" role="radiogroup" aria-label="Difficulty">
-        <button class="size-btn" data-size="easy"   role="radio" aria-label="Easy, 3 rows, addition only">🐣<small>3</small></button>
-        <button class="size-btn" data-size="medium" role="radio" aria-label="Normal, 4 rows, addition and subtraction">🕊️<small>4</small></button>
-        <button class="size-btn" data-size="hard"   role="radio" aria-label="Hard, 5 rows, addition and more subtraction">🦅<small>5</small></button>
+        <button class="size-btn" data-size="easy"   role="radio" aria-label="Easy, 4 rows">🐣<small>4</small></button>
+        <button class="size-btn" data-size="medium" role="radio" aria-label="Normal, 5 rows">🕊️<small>5</small></button>
+        <button class="size-btn" data-size="hard"   role="radio" aria-label="Hard, 6 rows">🦅<small>6</small></button>
       </div>
       <button class="top-btn" id="close-settings" aria-label="Close">✕</button>
     </div>
@@ -367,7 +367,7 @@
 
   <div class="overlay" id="tutorial-overlay" role="dialog" aria-modal="true" aria-label="How to Play">
     <div class="settings-card">
-      <div class="tut-dots" id="tut-dots" aria-hidden="true"><span></span><span></span></div>
+      <div class="tut-dots" id="tut-dots" aria-hidden="true"><span></span><span></span><span></span></div>
       <div id="tut-play">
         <div id="tut-stage" aria-hidden="true"></div>
         <div id="tut-eq" aria-live="polite"></div>
@@ -393,19 +393,23 @@ const CONFIG = {
   // `subs` is the allowed [min, max] count of subtractions the solver needs.
   // `fallback` is a checked puzzle, used only if maxTries runs out.
   sizes: {
-    easy:   { rows: 3, bottom: [1, 5],  clues: 3, subs: [0, 0], bottomRowClues: true,
-              fallback: [[3, 5, 2], [0, 0], [0]] },
-    medium: { rows: 4, bottom: [1, 6],  clues: 5, subs: [1, 2],
+    easy:   { rows: 4, bottom: [1, 6],  clues: 5, subs: [1, 2],
               fallback: [[1, 1, 6, 0], [0, 7, 0], [0, 15], [0]] },
-    hard:   { rows: 5, bottom: [1, 10], clues: 6, subs: [2, 3],
-              fallback: [[9, 0, 8, 0, 6], [0, 0, 13, 11], [0, 27, 0], [0, 0], [0]] }
+    medium: { rows: 5, bottom: [1, 10], clues: 6, subs: [2, 3],
+              fallback: [[9, 0, 8, 0, 6], [0, 0, 13, 11], [0, 27, 0], [0, 0], [0]] },
+    hard:   { rows: 6, bottom: [1, 20], clues: 6, subs: [3, 5],
+              fallback: [[20, 0, 14, 0, 0, 20], [35, 0, 0, 20, 0], [0, 0, 0, 49], [0, 0, 0], [0, 0], [0]] }
   },
+  // The tutorial's last step: a small addition-only pyramid to solve.
+  practice: { rows: 3, bottom: [1, 5], clues: 3, subs: [0, 0], bottomRowClues: true,
+              fallback: [[3, 5, 2], [0, 0], [0]] },
   maxTries: 300,
+  practiceEndMs: 1800, // the solved practice pyramid stays this long before the own puzzle returns
   winDelayMs: 900,   // the blocks bounce row by row before the party (gameId-guarded)
   // Board geometry for BoardLayout. minCellPx is the floor for tiny phones.
   maxBoardPx: 560,
   maxCellPx: 120,
-  minCellPx: 44,
+  minCellPx: 36,
   // Celebration grows with difficulty. Easy is the suite's baseline.
   celebrationTiers: [
     { confetti: 60,  notes: [523.25, 659.25, 783.99] },
@@ -506,8 +510,9 @@ const Pyramid = {
       && s.subtractions >= cfg.subs[0] && s.subtractions <= cfg.subs[1];
   },
 
-  generate(size, seed, maxTries = CONFIG.maxTries) {
-    const cfg = CONFIG.sizes[size], rand = this.rng(seed);
+  // `cfg` is one of CONFIG.sizes, or CONFIG.practice.
+  generate(cfg, seed, maxTries = CONFIG.maxTries) {
+    const rand = this.rng(seed);
     for (let i = 0; i < maxTries; i++) {
       const clues = this.attempt(cfg, rand);
       if (this.matches(cfg, clues)) return { clues, solution: this.solve(clues).rows, fallback: false };
@@ -668,6 +673,7 @@ const App = {
   fresh: false,                  // true until the first key after a tap: that key replaces the old number
   hint: null,                    // { step, stage } from Pyramid.nextStep()
   maxDigits: 2,
+  paused: null,                  // the child's own puzzle while the practice one is on the board
   won: false,
   gameId: 0,
   tutRun: 0,
@@ -735,9 +741,9 @@ const App = {
     this.settingsOverlay.addEventListener('click', (e) => {
       if (e.target === this.settingsOverlay) this.closeSettings();
     });
-    this.tutorialBtn.addEventListener('click', () => this.openTutorial());
+    this.tutorialBtn.addEventListener('click', () => (this.paused ? this.endPractice() : this.openTutorial()));
     this.closeTutorialBtn.addEventListener('click', () => this.closeTutorial());
-    document.getElementById('tut-next').addEventListener('click', () => this.playTutorial(1 - this.tutScene));
+    document.getElementById('tut-next').addEventListener('click', () => (this.tutScene ? this.startPractice() : this.playTutorial(1)));
     this.tutorialOverlay.addEventListener('click', (e) => {
       if (e.target === this.tutorialOverlay) this.closeTutorial();
     });
@@ -840,20 +846,35 @@ const App = {
   },
 
   newGame(animated, seed) {
+    this.winOverlay.classList.remove('show');
+    Modal.close();
+    this.paused = null;   // a new game also leaves the practice puzzle
+    this.show(this.deal(CONFIG.sizes[this.size], seed), animated);
+  },
+
+  deal(cfg, seed = Math.floor(Math.random() * 4294967296)) {
+    const { clues, solution } = Pyramid.generate(cfg, seed);
+    return { cfg, seed, clues, solution, values: Pyramid.copy(clues) };
+  },
+
+  // Puts a puzzle on the board: a fresh one, or the paused one with the
+  // child's numbers still in it.
+  show(puzzle, animated) {
     this.gameId++;
     this.won = false;
     this.sel = null;
     this.hint = null;
-    this.winOverlay.classList.remove('show');
-    Modal.close();
     if (animated) this.audioSwoosh();
-    this.seed = seed === undefined ? Math.floor(Math.random() * 4294967296) : seed;
-    const cfg = CONFIG.sizes[this.size];
-    const puzzle = Pyramid.generate(this.size, this.seed);
+    this.puzzle = puzzle;
+    const { cfg } = puzzle;
+    this.seed = puzzle.seed;
     this.clues = puzzle.clues;
     this.solution = puzzle.solution;
-    this.values = Pyramid.copy(puzzle.clues);
+    this.values = puzzle.values;
     this.N = cfg.rows;
+    // While practising, ❓ becomes ✕: the way back to the paused puzzle.
+    this.tutorialBtn.textContent = this.paused ? '✕' : '❓';
+    this.tutorialBtn.setAttribute('aria-label', this.paused ? 'Back to my puzzle' : 'How to Play');
     // As many digits as the level's largest possible top block has.
     this.maxDigits = String(cfg.bottom[1] * 2 ** (cfg.rows - 1)).length;
     this.renderBoard(animated);
@@ -1048,7 +1069,16 @@ const App = {
       b.firstChild.style.animationDelay = r * 110 + 'ms';
     });
     const gen = this.gameId;
-    setTimeout(() => { if (gen === this.gameId) this.celebrate(); }, CONFIG.winDelayMs);
+    setTimeout(() => {
+      if (gen !== this.gameId) return;
+      if (!this.paused) { this.celebrate(); return; }
+      // Practice done: a small party on the board, then the own puzzle returns.
+      const tier = CONFIG.celebrationTiers[0];
+      this.audioWin(tier.notes);
+      this.throwConfetti(tier.confetti);
+      this.updateStatus('You did it! Back to your puzzle.');
+      setTimeout(() => { if (gen === this.gameId) this.endPractice(); }, CONFIG.practiceEndMs);
+    }, CONFIG.winDelayMs);
   },
 
   celebrate() {
@@ -1059,7 +1089,11 @@ const App = {
     this.renderWinEmojis();
     this.winOverlay.classList.add('show');
     Modal.open(this.winOverlay, () => this.newGame(true));
-    for (let i = 0; i < tier.confetti; i++) {
+    this.throwConfetti(tier.confetti);
+  },
+
+  throwConfetti(count) {
+    for (let i = 0; i < count; i++) {
       const conf = document.createElement('div');
       conf.className = 'confetti';
       conf.style.left = Math.random() * 100 + 'vw';
@@ -1116,9 +1150,23 @@ const App = {
 
   // ---- Tutorial ----
 
+  // The third step: an addition-only pyramid on the real board. The child's
+  // own puzzle waits in `paused` and comes back with its numbers in place.
+  startPractice() {
+    this.closeTutorial();
+    this.paused = this.puzzle;
+    this.show(this.deal(CONFIG.practice), true);
+  },
+
+  endPractice() {
+    const own = this.paused;
+    this.paused = null;
+    this.show(own, true);
+  },
+
   // Two wordless scenes on 3, 5 and 8: two blocks add up to the one above,
   // and the same three blocks give a missing lower one by subtraction. Each
-  // plays once; ▶️ goes on and 🔁 starts over.
+  // plays once; ▶️ goes on, the second time to the practice puzzle.
   playTutorial(scene) {
     this.tutScene = scene;
     const run = ++this.tutRun;
@@ -1135,8 +1183,7 @@ const App = {
     const blank = stage.querySelector('.open'), op = stage.querySelector('.tut-op');
     const next = $('tut-next');
     [...$('tut-dots').children].forEach((d, i) => d.classList.toggle('on', i === scene));
-    next.textContent = scene ? '🔁' : '▶️';
-    next.setAttribute('aria-label', scene ? 'Play again' : 'Next');
+    next.setAttribute('aria-label', scene ? 'Try it yourself' : 'Next');
     key.textContent = s.value;
     key.classList.remove('pressed');
     eq.textContent = '';

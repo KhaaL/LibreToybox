@@ -15,14 +15,16 @@ const block = /\/\* ===== pyramid-logic =====[\s\S]*?\/\* ===== end pyramid-logi
 assert(block, 'pyramid-logic block not found in number-pyramid/index.html');
 const { CONFIG, Pyramid } = vm.runInThisContext(`(() => { ${block[0]}\nreturn { CONFIG, Pyramid }; })()`);
 
-// The spec for the three levels, written out here so a config edit that
+// The spec for the practice puzzle and the three levels, written out here so a config edit that
 // drifts from it fails.
 const SPEC = {
-  easy:   { rows: 3, max: 5,  clues: 3, subs: [0, 0] },
-  medium: { rows: 4, max: 6,  clues: 5, subs: [1, 2] },
-  hard:   { rows: 5, max: 10, clues: 6, subs: [2, 3] }
+  practice: { rows: 3, max: 5,  clues: 3, subs: [0, 0] },   // tutorial
+  easy:     { rows: 4, max: 6,  clues: 5, subs: [1, 2] },
+  medium:   { rows: 5, max: 10, clues: 6, subs: [2, 3] },
+  hard:     { rows: 6, max: 20, clues: 6, subs: [3, 5] }
 };
-assert.deepStrictEqual(Object.keys(CONFIG.sizes), Object.keys(SPEC));
+const LEVELS = { practice: CONFIG.practice, ...CONFIG.sizes };
+assert.deepStrictEqual(Object.keys(LEVELS), Object.keys(SPEC));
 
 function checkPuzzle(size, p, label) {
   const spec = SPEC[size];
@@ -68,23 +70,23 @@ for (const size of Object.keys(SPEC)) {
   let fallbacks = 0;
   const seen = new Set();
   for (let seed = 1; seed <= PER_LEVEL; seed++) {
-    const p = Pyramid.generate(size, seed);
+    const p = Pyramid.generate(LEVELS[size], seed);
     checkPuzzle(size, p, `${size} seed ${seed}`);
     if (p.fallback) fallbacks++;
     seen.add(JSON.stringify(p.clues));
   }
   assert.strictEqual(fallbacks, 0, `${size}: ${fallbacks} seeds hit the fallback`);
-  if (size === 'easy') {
-    assert(Pyramid.generate(size, 1).clues[0].every(Boolean), 'easy: clues are the bottom row');
+  if (size === 'practice') {
+    assert(Pyramid.generate(LEVELS[size], 1).clues[0].every(Boolean), 'practice: clues are the bottom row');
   }
-  assert.deepStrictEqual(Pyramid.generate(size, 42), Pyramid.generate(size, 42), `${size}: same seed, same puzzle`);
-  const stored = Pyramid.generate(size, 1, 0);
+  assert.deepStrictEqual(Pyramid.generate(LEVELS[size], 42), Pyramid.generate(LEVELS[size], 42), `${size}: same seed, same puzzle`);
+  const stored = Pyramid.generate(LEVELS[size], 1, 0);
   assert(stored.fallback);
   checkPuzzle(size, stored, `${size} fallback`);
   console.log(`${size}: ${PER_LEVEL} puzzles OK, ${seen.size} different`);
 }
 
-// The 6-row reference puzzle: solvable with exactly 4 subtractions.
+// The 6-row reference puzzle (also Hard's fallback): solvable with exactly 4 subtractions.
 const ref = Pyramid.solve([
   [20, 0, 14, 0, 0, 20], [35, 0, 0, 20, 0], [0, 0, 0, 49], [0, 0, 0], [0, 0], [0]
 ]);
