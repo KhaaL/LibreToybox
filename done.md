@@ -2,6 +2,10 @@
 
 Finished items moved out of `plan.md`, newest first within each section.
 
+## Repository / Infrastructure (install and updates)
+
+- ~~**Complete installs from any page, stronger updates**~~ ✓ (2026-12-26): `sw.js` retries each download, resumes a broken install or update, keeps one copy per page, and shows the saved page when the network gives no answer for 4 seconds. The registration code is now one `shared:pwa` block in all 14 pages, which also checks for updates when the network returns and every hour. Fixed: a failed first install was not retried until a page load, and a hub left open since the first visit never reloaded for an update. `scripts/check-design.js` now fails when a page is missing from the install list. Checked in Chromium with Playwright against a local server: installing from each of the 14 pages, then opening all 14 offline.
+
 ## Number Pyramid (`number-pyramid/index.html`)
 
 - ~~**Implement the game**~~ ✓ (2026-12-26): a pyramid where each block is the sum of the two below it. Three levels of 4, 5 and 6 rows, plus a 3-row practice pyramid as the tutorial's last step (it was the Easy level first, and too easy), a seeded generator that only accepts puzzles its add-or-subtract solver can finish, ✓ Check, a two-press 💡 hint, and the suite's first real ❓ tutorial. `scripts/test-pyramid.js` (in CI) checks 1,000 puzzles per level and a 6-row reference puzzle that needs exactly 4 subtractions. Checked with Playwright: a hint-guided win by touch on every level, and no overflow on 10 viewports from 320×568 to 1440×900. Architecture notes in `CLAUDE.md`.
