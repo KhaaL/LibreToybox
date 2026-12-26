@@ -63,3 +63,29 @@ Completed items live in `done.md`.
 ## Later / not now
 
 - **Android packaging (Capacitor APK)** — scoped on 2026-07-12 (one Capacitor 8 app wrapping the hub + all games, GitHub Actions build+sign+release on tag push). Deliberately shelved: focus is on the web app and PWA experience first. Revisit this scoping conversation if/when Android packaging becomes a priority again.
+
+  **Assessment, 2026-12-26: stay with the PWA.** It already installs on Android and works offline, so an Android package mostly adds a Play Store listing. Nothing has been built or tested on Android yet. The hours are rough estimates of Claude Code's working time and leave out device testing by people.
+
+  | Route | Code work | Estimate | Result |
+  |---|---|---|---|
+  | Trusted Web Activity | Config, `assetlinks.json` | 30 min | Needs Chrome and one online launch |
+  | Capacitor (the pick if packaging goes ahead) | Shell plus the fixes below | 1 h | Offline from install, one codebase |
+  | Kotlin and Compose rewrite | About 10,200 JS and 3,300 CSS lines | 2 to 4 h, plus weeks of device testing | Two codebases, every later change made twice |
+
+  Capacitor needs these fixes or checks:
+  - Image saving in Emoji Art and Fold & Draw (both use `a.download` with a data URL).
+  - Emoji Art share links, which would point to `localhost`.
+  - The Android Back button.
+  - Visual Timer full screen and wake lock.
+  - The service worker, which should be disabled inside the app.
+
+  Arguments against Capacitor:
+  - It adds npm packages, Gradle and an Android SDK to a repo that ships zero runtime dependencies.
+  - Google Play raises its required target API level about once a year, which forces a rebuild even when no game changed.
+  - Web fixes go live on every push to `main`. The bundled copy needs a new signed release, plus Play review if listed there.
+  - A lost signing key blocks updates to a sideloaded APK, so families must uninstall and reinstall.
+  - Rendering still depends on each device's WebView version, so old tablets keep their lag and layout bugs.
+  - Play may reject a thin website wrapper under its minimum functionality rule. Bundled offline games make that unlikely.
+  - Play also requires identity verification, Families policy forms and, for new personal accounts, a closed test with 12 testers for 14 days.
+
+  Reopen Capacitor if parents need to find the app in the Play Store, or if tablets block browser installs. Consider the native rewrite only if testing shows WebView lag on the cheapest target tablet.
