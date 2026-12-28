@@ -25,12 +25,12 @@ Play now: https://toybox.khalid.se/ or https://khaal.github.io/LibreToybox/
 
 - **Locally:** open any game's `index.html` directly in a browser — everything works at `file://` with no server.
 - **Hosted:** live at [toybox.khalid.se](https://toybox.khalid.se/), auto-deployed to GitHub Pages by [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`.
-- **Install:** the whole toybox installs as one app, **LibreToybox**, from any page ("Add to Home Screen" or the browser's install button). It always includes the hub, every game and Calm Corner, and all of them work offline afterwards. On iPhone and iPad, open the installed app once while online, because it downloads its own copy.
+- **Install:** the whole toybox installs as one app, **LibreToybox**, from any page ("Add to Home Screen" or the browser's install button). It always includes the hub and every game, and all of them work offline afterwards. On iPhone and iPad, open the installed app once while online, because it downloads its own copy.
 - **Updates:** the installed app checks for a new version when it opens, when it comes back to the front, when the network returns, and every hour in use. It downloads all games in the background and switches only when every one has arrived. A game that is open keeps running; it shows the new version the next time it opens.
 
 ## Philosophy
 
-Humane-first software for kids: interaction is visual and transcends written language — no reading required. Chunky touch targets, direct manipulation, mistakes that are playful rather than punitive, procedural Web Audio sounds, offline-first, and zero tracking.
+Humane-first software for kids: interaction is visual and transcends written language — no reading required. Chunky touch targets, direct manipulation, mistakes that are playful rather than punitive, a wordless animated tutorial behind every ❓, procedural Web Audio sounds, offline-first, and zero tracking.
 
 The games share one color system: a single pastel palette (flat fills with a darker same-hue edge), with each game's identity coming from its background hue family — warm cream for Mini-Sudoku, mint for Fit It!, ice blue for Memory, lavender for Fold & Draw, pink for Emoji Art, and sunny gold for Spot It!.
 

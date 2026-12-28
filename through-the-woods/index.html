@@ -293,6 +293,68 @@
     @media (prefers-reduced-motion: reduce) {
       .scenery.hop, .piece.hinted { animation: none; }
     }
+
+    /* ===== shared:tutorial-css v1 =====
+       The ❓ overlay: a stage, a dot per scene, ✕ and ▶️. The stage is 26 by 22
+       units (--u), sized to the viewport, so a scene looks the same on every
+       screen. On a phone on its side the dots and buttons move beside it. */
+    #tutorial-overlay { padding: 8px; }
+    .tut-card {
+      --tut-vh: 1vh;
+      --u: min((100vw - 52px) / 26, (100 * var(--tut-vh) - 190px) / 22, 19px);
+      background: #fff; border: 3px solid var(--border); border-radius: 18px;
+      padding: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.15);
+      display: grid; justify-items: center; gap: 12px;
+    }
+    @supports (height: 1dvh) { .tut-card { --tut-vh: 1dvh; } }
+    .tut-stage { position: relative; width: calc(26 * var(--u)); height: calc(22 * var(--u)); }
+    .tut-dots { display: flex; gap: 8px; }
+    .tut-dots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
+    .tut-dots span.on { background: var(--accent); }
+    .tut-btns { display: flex; gap: 14px; }
+    .tut-btns .top-btn { width: 64px; height: 64px; font-size: 1.7rem; }
+    .tut-say { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (orientation: landscape) and (max-height: 600px) {
+      .tut-card { --u: min((100vw - 160px) / 26, (100 * var(--tut-vh) - 54px) / 22, 19px); grid-template-columns: auto auto; column-gap: 16px; }
+      .tut-stage { grid-row: 1 / 3; grid-column: 1; }
+      .tut-dots { grid-column: 2; align-self: end; }
+      .tut-btns { grid-column: 2; align-self: start; flex-direction: column-reverse; }
+    }
+    /* Everything on the stage: placed and sized in units. */
+    .tut-stage .tut-el {
+      position: absolute; margin: 0; padding: 0; line-height: 1; font-weight: bold;
+      left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u));
+      width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+      font-size: calc(var(--h) * var(--fs, .62) * var(--u));
+      display: flex; align-items: center; justify-content: center;
+      transition: left .7s ease, top .7s ease, transform .2s ease, opacity .25s ease, background-color .2s, border-color .2s, box-shadow .2s;
+    }
+    .tut-stage .tut-el > svg { width: 84%; height: 84%; }
+    .tut-stage .tut-tile { background: #fff; border: 2px solid var(--border); border-radius: calc(.9 * var(--u)); }
+    .tut-stage .tut-btn { box-shadow: 0 3px 0 var(--shadow, #dbe3ef); }
+    .tut-stage .tut-ring { box-shadow: 0 0 0 4px #E0A100; }
+    .tut-stage .tut-down { transform: scale(.88); }
+    .tut-stage .tut-lift { z-index: 7; transform: scale(1.08); filter: drop-shadow(0 6px 6px rgba(0,0,0,0.25)); }
+    .tut-stage .tut-dim { opacity: .25; }
+    .tut-stage .tut-gone { opacity: 0; transform: scale(.1); }
+    .tut-stage .tut-pop { animation: tut-pop .4s ease; }
+    .tut-stage .tut-yes { background: #DFF5CE; border-color: #96C24E; animation: tut-pop .45s ease; }
+    .tut-stage .tut-no { background: #FFCDD2; border-color: #E53935; animation: tut-shake .4s ease; }
+    .tut-stage .tut-hand { z-index: 9; font-size: calc(4.4 * var(--u)); margin-left: calc(-.4 * var(--u)); pointer-events: none; transform-origin: 40% 0; transition-duration: .5s, .5s, .15s, .2s; }
+    .tut-stage .tut-hand.tut-carry { transition-duration: .7s, .7s, .15s, .2s; }
+    @keyframes tut-pop { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    @keyframes tut-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .tut-stage .tut-el { transition: none; animation: none; }
+    }
+    /* ===== end shared:tutorial-css v1 ===== */
+    /* Things only this game's scenes use. */
+    .tut-stage { --cell: calc(4 * var(--u)); }
+    .tut-stage .tut-board { background: #CFE6B4; border: 3px solid #B88E62; border-radius: calc(.8 * var(--u)); }
+    .tut-stage .tut-friend { z-index: 6; }
+    .tut-stage .tut-lit { filter: drop-shadow(0 0 5px #FFE66D) drop-shadow(0 0 2px #DCBC2E); }
+    .tut-stage .tut-lit .road-band { stroke: #FFFFFF; }
+    /* tutorial scenes: end */
   </style>
 </head>
 <body>
@@ -349,10 +411,14 @@
   </div>
 
   <div class="overlay" id="tutorial-overlay" role="dialog" aria-modal="true" aria-label="How to Play">
-    <div class="settings-card">
-      <h2>🎓</h2>
-      <p>Tutorial coming soon!</p>
-      <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
+    <div class="tut-card">
+      <div class="tut-stage" id="tut-stage" aria-hidden="true"></div>
+      <div class="tut-dots" id="tut-dots" aria-hidden="true"></div>
+      <div class="tut-btns">
+        <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
+        <button class="top-btn" id="tut-next" aria-label="Next">▶️</button>
+      </div>
+      <div class="tut-say" id="tut-say" aria-live="polite"></div>
     </div>
   </div>
 
@@ -1088,6 +1154,215 @@
     };
     /* ===== end shared:board-layout v1 ===== */
 
+    // ❓ scenes, played by the shared Tutorial block below. A small forest with
+    // the game's own art and road tiles; a friend walks the finished road home.
+    const TUTORIAL = (() => {
+      const C = 4, X = 5, Y = 0.5;
+      const at = (r, c) => [X + c * C, Y + r * C];
+      const forest = (t, trees, house, doors) => {
+        t.add('tut-board', X - 0.4, Y - 0.4, C * 4 + 0.8, C * 3 + 0.8);
+        trees.forEach(([r, c]) => t.add('', ...at(r, c), C, C, ART.tree));
+        return t.add('', ...at(...house), C, C, ART.house + doors.map(d => `<div class="door d${d}"></div>`).join(''));
+      };
+      const friend = (t, kind, r, c) => t.add('tut-friend', ...at(r, c), C, C, ART[kind]);
+      const tile = (t, id, o, x, y) => {
+        const s = shapeOf(id, o);
+        const p = { id, o, color: CONFIG.palette.find(q => q.name === PIECES[id].color), el: t.add('', x, y, s.cols * C, s.rows * C) };
+        App.paintPiece(p);
+        return p;
+      };
+      const put = async (t, p, r, c) => {
+        await t.drag(p.el, ...at(r, c));
+        t.sound('audioPlace');
+        await t.wait(250);
+      };
+      const walk = async (t, who, tiles, steps) => {
+        t.hand.style.opacity = 0;
+        tiles.forEach(p => p.el.classList.add('tut-lit'));
+        t.sound('audioPath');
+        await t.wait(400);
+        for (const s of steps) {
+          t.to(who, ...at(...s));
+          await t.wait(650);
+        }
+        who.classList.add('tut-gone');
+        await t.wait(250);
+      };
+      const home = (t, house) => {
+        t.play(house, 'tut-pop');
+        t.sound('audioEmoji');
+      };
+      return [
+        {
+          say: 'Drag the road tile so the road runs from Red to the door of the house.',
+          async play(t) {
+            const house = forest(t, [[0, 1], [2, 2], [0, 3], [2, 0]], [1, 3], [3]);
+            const red = friend(t, 'red', 1, 0);
+            const p = tile(t, 'sun', 0, 9, 16);
+            await put(t, p, 1, 1);
+            await walk(t, red, [p], [[1, 1], [1, 2], [1, 3]]);
+            home(t, house);
+          }
+        },
+        {
+          say: 'Tap a road tile to turn it.',
+          async play(t) {
+            const house = forest(t, [[1, 0], [0, 2], [1, 3]], [2, 2], [3]);
+            const red = friend(t, 'red', 0, 1);
+            const p = tile(t, 'poppy', 0, 9, 16);
+            await t.wait(300);
+            await t.tap(p.el);
+            // The turned tile keeps the same middle.
+            Object.assign(p.el.box, { w: C, h: C * 2 });
+            t.to(p.el, 11, 14);
+            p.o = 1;
+            App.paintPiece(p);
+            if (!t.still) p.el.animate([{ transform: 'rotate(-90deg)' }, { transform: 'none' }], { duration: 250, easing: 'ease' });
+            t.sound('audioTurn');
+            await t.wait(700);
+            await put(t, p, 1, 1);
+            await walk(t, red, [p], [[1, 1], [2, 1], [2, 2]]);
+            home(t, house);
+          }
+        },
+        {
+          say: 'On the hardest level the rabbit needs its own road to the other door.',
+          async play(t) {
+            t.add('', 0.2, 0.5, 4.2, 4.2, '🦅').style.setProperty('--fs', 0.8);
+            const house = forest(t, [[1, 0], [0, 0], [1, 2]], [1, 3], [0, 2]);
+            const red = friend(t, 'red', 0, 1), rabbit = friend(t, 'rabbit', 2, 1);
+            const a = tile(t, 'violet', 2, 4, 16), b = tile(t, 'poppy', 0, 14, 16);
+            await put(t, a, 0, 2);
+            await put(t, b, 2, 2);
+            await walk(t, red, [a], [[0, 2], [0, 3], [1, 3]]);
+            await walk(t, rabbit, [b], [[2, 2], [2, 3], [1, 3]]);
+            home(t, house);
+          }
+        }
+      ];
+    })();
+
+    /* ===== shared:tutorial v1 =====
+       Plays a game's wordless how-to-play scenes in the ❓ overlay. The game
+       lists them in TUTORIAL: { say, play(t) }. `say` goes to screen readers
+       only. play() is an async script that puts things on the stage and moves a
+       👆 over them with the helpers below; positions are in stage units, 26 wide
+       and 22 high. A scene repeats until ▶️, silently after the first time. With
+       reduced motion it plays once and things jump instead of gliding. The last
+       ▶️ closes the overlay. The game calls start() and stop(). */
+    const Tutorial = {
+      run: 0,   // goes up when a scene ends, which strands the old scene's waits
+
+      start(host, scenes) {
+        this.host = host;
+        this.scenes = scenes;
+        this.stage = document.getElementById('tut-stage');
+        this.dots = document.getElementById('tut-dots');
+        this.next = document.getElementById('tut-next');
+        this.dots.innerHTML = scenes.map(() => '<span></span>').join('');
+        this.next.onclick = () => {
+          if (this.scene + 1 < scenes.length) this.show(this.scene + 1);
+          else host.closeTutorial();
+        };
+        this.show(0);
+      },
+
+      stop() {
+        this.run++;
+        this.stage.innerHTML = '';
+      },
+
+      async show(i) {
+        const run = ++this.run, { say, play } = this.scenes[i];
+        this.scene = i;
+        [...this.dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
+        this.next.setAttribute('aria-label', i + 1 < this.scenes.length ? 'Next' : 'Play');
+        document.getElementById('tut-say').textContent = say;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        for (let loud = true; ; loud = false) {
+          this.stage.innerHTML = '';
+          const t = this.tools(run, loud, still);
+          await t.wait(500);
+          await play(t);
+          t.hand.style.opacity = 0;
+          if (still) return;
+          await t.wait(2200);
+        }
+      },
+
+      tools(run, loud, still) {
+        const t = {
+          still,
+          stage: this.stage,
+          // Never resolves once the scene has been left, so the script just stops.
+          wait: (ms) => new Promise((done) => setTimeout(() => { if (run === this.run) done(); }, ms)),
+          sound: (name, ...args) => { if (loud) this.host[name](...args); },
+          add(cls, x, y, w, h, html = '') {
+            const el = document.createElement('div');
+            el.className = 'tut-el ' + cls;
+            el.innerHTML = html;
+            el.box = { x, y, w, h };
+            for (const k in el.box) el.style.setProperty('--' + k, el.box[k]);
+            this.stage.appendChild(el);
+            return el;
+          },
+          to(el, x, y) {
+            Object.assign(el.box, { x, y });
+            el.style.setProperty('--x', x);
+            el.style.setProperty('--y', y);
+          },
+          // Restarts a one-shot animation class.
+          play(el, cls) {
+            el.classList.remove(cls);
+            void el.offsetWidth;
+            el.classList.add(cls);
+          },
+          // The fingertip goes to the middle of el (or of a bare {x, y, w, h}).
+          async point(el) {
+            const b = el.box || el;
+            t.hand.style.opacity = 1;
+            t.to(t.hand, b.x + b.w / 2 - 1.4, b.y + b.h / 2);
+            await t.wait(650);
+          },
+          async press(el) {
+            await t.point(el);
+            t.hand.classList.add('tut-down');
+            if (el.box) el.classList.add('tut-down');
+            await t.wait(180);
+          },
+          async release(el) {
+            t.hand.classList.remove('tut-down', 'tut-carry');
+            if (el.box) el.classList.remove('tut-down', 'tut-lift');
+            await t.wait(120);
+          },
+          async tap(el) {
+            await t.press(el);
+            await t.release(el);
+          },
+          // Moves el and the finger together, keeping where the finger holds it.
+          async carry(el, x, y) {
+            el.classList.remove('tut-down');
+            el.classList.add('tut-lift');
+            t.hand.classList.add('tut-carry');
+            await t.wait(150);
+            const dx = x - el.box.x, dy = y - el.box.y;
+            t.to(t.hand, t.hand.box.x + dx, t.hand.box.y + dy);
+            t.to(el, x, y);
+            await t.wait(850);
+          },
+          async drag(el, x, y) {
+            await t.press(el);
+            await t.carry(el, x, y);
+            await t.release(el);
+          }
+        };
+        t.hand = t.add('tut-hand', 13, 17, 4.4, 4.4, '👆');
+        t.hand.style.opacity = 0;
+        return t;
+      }
+    };
+    /* ===== end shared:tutorial v1 ===== */
+
     const App = {
       cfg: CONFIG,
       N: 4,
@@ -1630,9 +1905,11 @@
       openTutorial() {
         this.tutorialOverlay.classList.add('show');
         Modal.open(this.tutorialOverlay, () => this.closeTutorial());
+        Tutorial.start(this, TUTORIAL);
       },
 
       closeTutorial() {
+        Tutorial.stop();
         this.tutorialOverlay.classList.remove('show');
         Modal.close();
       },
@@ -1761,7 +2038,7 @@
       // the server for a newer one. Safe to call at any time.
       const check = () => sw.register(workerURL).then((root) => root.update()).catch(() => {});
 
-      // Pages that hold no state (the hubs, <body data-reload-on-update>)
+      // Pages that hold no state (the hub, <body data-reload-on-update>)
       // reload when a new version takes over. Games never do, because that
       // would end a child's round; they are new the next time they open. The
       // very first install changes nothing on screen, so it is skipped.

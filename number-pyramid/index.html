@@ -1296,7 +1296,7 @@ App.init();
       // the server for a newer one. Safe to call at any time.
       const check = () => sw.register(workerURL).then((root) => root.update()).catch(() => {});
 
-      // Pages that hold no state (the hubs, <body data-reload-on-update>)
+      // Pages that hold no state (the hub, <body data-reload-on-update>)
       // reload when a new version takes over. Games never do, because that
       // would end a child's round; they are new the next time they open. The
       // very first install changes nothing on screen, so it is skipped.

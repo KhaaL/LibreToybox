@@ -1,7 +1,7 @@
 /* LibreToybox — unified site service worker · GNU GPL v3.0; see LICENSE */
 // One root-scoped worker for the whole toybox. Whichever page a player
-// installs from, this worker downloads the hub, every game and every tool,
-// so the whole site works offline.
+// installs from, this worker downloads the hub and every game, so the
+// whole site works offline.
 //
 // VERSION is 'dev' in the repo. The deploy workflow (deploy-pages.yml)
 // replaces it with the commit SHA, so every deploy changes this file's bytes.
@@ -23,10 +23,7 @@ const PAGES = [
   'grocery-cashier/',
   'guess-next-sequence/',
   'through-the-woods/',
-  'number-pyramid/',
-  'calm-corner/',
-  'calm-corner/timer/',
-  'calm-corner/checkin/'
+  'number-pyramid/'
 ];
 const FILES = [...PAGES, 'manifest.webmanifest'];
 
