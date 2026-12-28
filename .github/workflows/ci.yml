@@ -44,3 +44,6 @@ jobs:
 
       - name: Test Fold & Draw sections
         run: npm run test:fold-draw
+
+      - name: Test holding a piece to remove it
+        run: npm run test:hold-remove

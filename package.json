@@ -19,7 +19,8 @@
     "test:pairs": "node scripts/test-pairs.js",
     "test:layout": "node scripts/test-layout.js",
     "test:fold-draw": "node scripts/test-fold-draw.js",
-    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs && npm run test:layout && npm run test:fold-draw"
+    "test:hold-remove": "node scripts/test-hold-remove.js",
+    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs && npm run test:layout && npm run test:fold-draw && npm run test:hold-remove"
   },
   "devDependencies": {
     "html-validate": "^11.5.6",

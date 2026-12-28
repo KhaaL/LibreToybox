@@ -164,6 +164,18 @@
     .piece:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 10px; }
     .piece.in-tray { left: var(--tray-x, 0px); top: var(--tray-y, 0px); transform: scale(var(--tray-scale)); }
     .piece.pressed { filter: drop-shadow(0 4px 6px rgba(0,0,0,0.22)); }
+    /* ===== shared:piece-hold-css v1 ===== */
+    /* Fills up while a placed piece is held. It is wider than a fingertip, so
+       it shows around the finger. The colour is Mini-Sudoku's hold ring. */
+    .hold-ring {
+      --pct: 0%;
+      position: absolute; z-index: 10; pointer-events: none;
+      width: max(var(--cell), 76px); height: max(var(--cell), 76px);
+      border-radius: 50%; transform: translate(-50%, -50%);
+      border: 3px solid #FFFFFF;
+      background: conic-gradient(rgba(222,127,102,0.85) var(--pct), rgba(255,255,255,0.35) var(--pct));
+    }
+    /* ===== end shared:piece-hold-css v1 ===== */
     .piece.dragging {
       position: fixed;
       z-index: 60;
@@ -504,10 +516,12 @@
                  spot it fits, within cfg.snapRange cells
          tap   : the piece turns 90° clockwise, pivoting on the tapped cell.
                  A piece that can't turn wiggles instead.
+         hold  : a placed piece goes back to the tray after HOLD_MS, while a
+                 ring fills up around the finger
          drop on the board where it doesn't fit : flies back where it came from
          drop anywhere else                     : flies back to its tray slot
          keys  : Enter picks up and places, arrows move, R turns,
-                 Escape puts the piece back in the tray
+                 Escape puts the piece back in the tray, and so does Delete
        The host game owns the rules and the look. It provides:
          board, tray, cellEls, N, gameId, won, cfg (its CONFIG)
          fits(p, r, c, cells = p.cells)   p's own cells never block it
@@ -518,16 +532,19 @@
        Each piece p carries cells [{r, c}], rows, cols, placed ({r, c} or
        null), el (the piece element) and slotEl (built by makeSlot). */
     const PieceDrag = {
+      HOLD_MS: 500,  // the same as Mini-Sudoku's hold and the 🔄 hold
       host: null,
       drag: null,  // { p, pointerId, pointerType, startX, startY, grabX, grabY, lift, moved, from, pivot, target, x, y }
       kb: null,    // { p, r, c, from } keyboard placement cursor
       liftTimer: null,
+      ring: null,  // shown while a placed piece is held
 
       init(host) { this.host = host; },
       get cfg() { return this.host.cfg; },
 
       reset() {
         this.drag = null;
+        this.endHold();
         this.kb = null;
         this.clearGhost();
         this.host.tray.classList.remove('drop-home');
@@ -558,6 +575,7 @@
         el.addEventListener('pointermove', (e) => this.onMove(e));
         el.addEventListener('pointerup', (e) => this.onUp(e));
         el.addEventListener('pointercancel', (e) => this.onCancel(e));
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
         el.addEventListener('keydown', (e) => this.onKey(e, p));
         el.addEventListener('blur', () => { if (this.kb && this.kb.p === p) this.endKb(); });
         return slot;
@@ -596,6 +614,42 @@
           pivot: this.pivotAt(p, e.clientX, e.clientY), target: null, x: 0, y: 0
         };
         p.el.classList.add('pressed');
+        if (p.placed) this.startHold(this.drag);
+      },
+
+      /* ---------- hold a placed piece to remove it ---------- */
+
+      startHold(d) {
+        const h = this.host, ring = document.createElement('div'), start = performance.now();
+        ring.className = 'hold-ring';
+        ring.setAttribute('aria-hidden', 'true');
+        ring.style.left = `calc(var(--cell) * ${d.pivot.c + 0.5})`;
+        ring.style.top = `calc(var(--cell) * ${d.pivot.r + 0.5})`;
+        h.board.appendChild(ring);
+        this.ring = ring;
+        const tick = () => {
+          if (this.ring !== ring) return;
+          const part = Math.min(1, (performance.now() - start) / this.HOLD_MS);
+          ring.style.setProperty('--pct', `${part * 100}%`);
+          if (part < 1) { requestAnimationFrame(tick); return; }
+          this.endHold();
+          this.drag = null;
+          if (navigator.vibrate) navigator.vibrate(40);
+          this.putAway(d.p);
+        };
+        tick();
+      },
+
+      endHold() {
+        if (this.ring) this.ring.remove();
+        this.ring = null;
+      },
+
+      putAway(p) {
+        const h = this.host;
+        h.audioSwoosh();
+        h.updateStatus(`Put the ${h.describe(p)} back in the tray.`);
+        this.flyBack(p, null);
       },
 
       onMove(e) {
@@ -614,6 +668,7 @@
       lift(d) {
         const p = d.p, el = p.el, h = this.host;
         d.moved = true;
+        this.endHold();
         el.classList.remove('pressed');
         // A drag can't scroll the page (pointer capture + touch-action: none),
         // so a piece picked up while the board is off screen could never be
@@ -665,6 +720,7 @@
         if (!d || e.pointerId !== d.pointerId) return;
         const p = d.p, h = this.host;
         this.drag = null;
+        this.endHold();
         this.clearGhost();
         p.el.classList.remove('pressed');
         h.tray.classList.remove('drop-home');
@@ -679,9 +735,7 @@
           h.updateStatus(`That spot does not fit. The ${h.describe(p)} went back.`);
           this.flyBack(p, d.from);
         } else {
-          h.audioSwoosh();
-          h.updateStatus(`Put the ${h.describe(p)} back in the tray.`);
-          this.flyBack(p, null);
+          this.putAway(p);
         }
       },
 
@@ -689,6 +743,7 @@
         const d = this.drag;
         if (!d || e.pointerId !== d.pointerId) return;
         this.drag = null;
+        this.endHold();
         this.clearGhost();
         d.p.el.classList.remove('pressed');
         this.host.tray.classList.remove('drop-home');
@@ -908,13 +963,11 @@
           this.kb.r = Math.max(0, Math.min(h.N - p.rows, this.kb.r));
           this.kb.c = Math.max(0, Math.min(h.N - p.cols, this.kb.c));
           this.positionKb();
-        } else if (held && key === 'Escape') {
+        } else if ((held && key === 'Escape') || ((held || p.placed) && (key === 'Delete' || key === 'Backspace'))) {
           e.preventDefault();
           this.kb = null;
           this.clearGhost();
-          this.flyBack(p, null);
-          h.audioSwoosh();
-          h.updateStatus(`Put the ${h.describe(p)} back in the tray.`);
+          this.putAway(p);
         }
       },
 
