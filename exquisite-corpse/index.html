@@ -810,7 +810,10 @@ const App = {
   artworkCanvas: null, // undistorted full-resolution render, set by reveal()
 
   COLORS: ['#222222', '#E53935', '#FF8F00', '#2E7D32', '#1565C0', '#6A1B9A'],
-  PEEK_PX: 40,   // pixels of previous section visible as connection guide
+  // Share of the paper's height that shows the end of the section above, as a
+  // guide for joining the lines. Section 1 fills the paper; the others fill
+  // what is left under that strip, so all of each section can be drawn on.
+  PEEK: 0.1,
 
   sectionInfo: [
     { label: 'head' },
@@ -935,7 +938,7 @@ const App = {
       // Only re-size when the fitted A4 dimensions actually change — assigning
       // canvas.width clears the canvas, so an unchanged resize must be skipped
       // to avoid a blank paper with no redraw.
-      if (this.canvas.width !== this.computeCanvasSize().w) {
+      if (this.canvasWrap.offsetWidth !== this.computeCanvasSize().w) {
         this.syncCanvasSize();
         this.redrawCanvas();
         this.updateCanvasOffset(false);
@@ -1020,8 +1023,14 @@ const App = {
     };
   },
 
-  sectionTopN(idx) { return idx / this.sections; },
-  sectionBotN(idx) { return (idx + 1) / this.sections; },
+  // Where a section starts and ends on the canvas, 0..1. In paper heights,
+  // section 1 is 1 high and every later one is 1 - PEEK.
+  canvasPapers() { return 1 + (this.sections - 1) * (1 - this.PEEK); },
+  sectionTopN(idx) { return idx === 0 ? 0 : (1 + (idx - 1) * (1 - this.PEEK)) / this.canvasPapers(); },
+  sectionBotN(idx) { return this.sectionTopN(idx + 1); },
+  // Paper height inside its border, in px, and the part that is the strip.
+  paperPx() { return this.canvasWrap.clientHeight; },
+  peekPx() { return Math.round(this.paperPx() * this.PEEK); },
   activeSectionTopN() { return this.sectionTopN(this.currentSection); },
   activeSectionBotN() { return this.sectionBotN(this.currentSection); },
 
@@ -1042,16 +1051,17 @@ const App = {
   },
 
   // Size the visible "paper" (#canvas-wrap) to that A4 rectangle so it grows to
-  // use a tablet's screen. The backing canvas is `sections` times taller than
-  // one wrap (all sections live in one canvas that slides vertically).
+  // use a tablet's screen. All sections live in one taller backing canvas
+  // that slides vertically. It is sized to the paper inside the border:
+  // sized to the outside, each slide came up 6px short.
   syncCanvasSize() {
     const { w, h } = this.computeCanvasSize();
     this.canvasWrap.style.width = w + 'px';
     this.canvasWrap.style.height = h + 'px';
-    this.canvas.width = w;
-    this.canvas.height = h * this.sections;
-    this.canvas.style.width = w + 'px';
-    this.canvas.style.height = (h * this.sections) + 'px';
+    this.canvas.width = this.canvasWrap.clientWidth;
+    this.canvas.height = Math.round(this.paperPx() * this.canvasPapers());
+    this.canvas.style.width = this.canvas.width + 'px';
+    this.canvas.style.height = this.canvas.height + 'px';
   },
 
   newGame() {
@@ -1094,13 +1104,15 @@ const App = {
   // once this section is done. Hidden once there's no next player left.
   updateNextPeek() {
     const show = this.currentSection < this.sections - 1;
-    this.nextPeekOverlay.style.height = show ? this.PEEK_PX + 'px' : '0px';
+    this.nextPeekOverlay.style.height = show ? this.peekPx() + 'px' : '0px';
     this.nextFoldGuide.style.display = show ? 'block' : 'none';
-    this.nextFoldGuide.style.bottom = this.PEEK_PX + 'px';
+    this.nextFoldGuide.style.bottom = this.peekPx() + 'px';
   },
 
-  // Slides the canvas up so only the current section is visible in the wrap,
-  // with PEEK_PX of the previous section showing at the top as a connection guide.
+  // Slides the canvas up to a section. Each step is the paper's height minus
+  // the strip, so the section fits exactly between the strip and the bottom.
+  slideTo(idx) { this.canvas.style.transform = `translateY(${-idx * (this.paperPx() - this.peekPx())}px)`; },
+
   updateCanvasOffset(animated) {
     if (this.currentSection === 0) {
       this.canvas.style.transition = 'none';
@@ -1110,13 +1122,11 @@ const App = {
       this.updateNextPeek();
       return;
     }
-    const sH = this.canvasWrap.clientHeight;  // one section = full wrap height
-    const offsetY = -(this.currentSection * sH - this.PEEK_PX);
     this.canvas.style.transition = animated ? 'transform 0.4s ease-in-out' : 'none';
-    this.canvas.style.transform = `translateY(${offsetY}px)`;
-    this.peekOverlay.style.height = this.PEEK_PX + 'px';
+    this.slideTo(this.currentSection);
+    this.peekOverlay.style.height = this.peekPx() + 'px';
     this.foldGuide.style.display = 'block';
-    this.foldGuide.style.top = this.PEEK_PX + 'px';
+    this.foldGuide.style.top = this.peekPx() + 'px';
     this.updateNextPeek();
   },
 
@@ -1167,14 +1177,18 @@ const App = {
       this.strokes.push(this.currentStroke);
     }
     this.currentStroke = null;
+    // Live drawing stops half a step behind the finger. This adds the end, so
+    // the next player's strip shows the line right up to the fold.
+    this.redrawCanvas();
   },
 
   clipToSection(sectionIdx) {
     const w = this.canvas.width;
-    const h = this.canvas.height;
-    const sH = h / this.sections;
+    // Whole pixels: an edge between two rows would leave a faint line there.
+    const top = Math.round(this.toCanvasY(this.sectionTopN(sectionIdx)));
+    const bot = Math.round(this.toCanvasY(this.sectionBotN(sectionIdx)));
     this.ctx.beginPath();
-    this.ctx.rect(0, sectionIdx * sH, w, sH);
+    this.ctx.rect(0, top, w, bot - top);
     this.ctx.clip();
   },
 
@@ -1280,6 +1294,7 @@ const App = {
       this.strokes.push(this.currentStroke);
       this.currentStroke = null;
       this.drawing = false;
+      this.redrawCanvas();
     }
 
     // Commit current section strokes to the permanent record
@@ -1294,13 +1309,11 @@ const App = {
     } else {
       // Animate canvas upward, showing peek strip + next section
       const nextSection = this.currentSection + 1;
-      const sH = this.canvasWrap.clientHeight;
-      const offsetY = -(nextSection * sH - this.PEEK_PX);
       this.canvas.style.transition = 'transform 0.4s ease-in-out';
-      this.canvas.style.transform = `translateY(${offsetY}px)`;
-      this.peekOverlay.style.height = this.PEEK_PX + 'px';
+      this.slideTo(nextSection);
+      this.peekOverlay.style.height = this.peekPx() + 'px';
       this.foldGuide.style.display = 'block';
-      this.foldGuide.style.top = this.PEEK_PX + 'px';
+      this.foldGuide.style.top = this.peekPx() + 'px';
 
       setTimeout(() => {
         this.currentSection++;
@@ -1320,15 +1333,15 @@ const App = {
 
     // Render the full stacked artwork onto an offscreen buffer at the same
     // aspect ratio as the drawing canvas (undistorted — strokes are
-    // normalized against sections × wrapHeight), then letterbox-scale that
+    // normalized against the whole canvas), then letterbox-scale that
     // buffer into the wrap-sized reveal overlay. Stretching x and y by
     // different factors (drawing straight onto a wrap-sized canvas) is what
     // squished the figure before.
     const wrapW = this.canvasWrap.clientWidth;
     const wrapH = this.canvasWrap.clientHeight;
     const buffer = document.createElement('canvas');
-    buffer.width = wrapW;
-    buffer.height = wrapH * this.sections;
+    buffer.width = this.canvas.width;
+    buffer.height = this.canvas.height;
 
     const savedCanvas = this.canvas;
     const savedCtx    = this.ctx;

@@ -18,7 +18,8 @@
     "test:pyramid": "node scripts/test-pyramid.js",
     "test:pairs": "node scripts/test-pairs.js",
     "test:layout": "node scripts/test-layout.js",
-    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs && npm run test:layout"
+    "test:fold-draw": "node scripts/test-fold-draw.js",
+    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs && npm run test:layout && npm run test:fold-draw"
   },
   "devDependencies": {
     "html-validate": "^11.5.6",

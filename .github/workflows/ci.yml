@@ -41,3 +41,6 @@ jobs:
 
       - name: Check that no page scrolls
         run: npm run test:layout
+
+      - name: Test Fold & Draw sections
+        run: npm run test:fold-draw
