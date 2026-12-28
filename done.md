@@ -4,6 +4,12 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## All games
 
+- ~~**Bigger header buttons**~~ ✓ (2026-12-28): 64 px instead of 50×48 px, as principle 4 asks. The three games with five buttons use 55 px on a 320 px wide phone. One `shared:header-css` block sets the sizes in all 11 games.
+- ~~**One set of level names**~~ ✓ (2026-12-28): Memory, Mini-Sudoku and Fit It! now use `easy`, `medium` and `hard` in their code, like the other games. In Fit It!, `small` used to mean Hard.
+- ~~**More shared code checks**~~ ✓ (2026-12-28): the 🔄 hold and the win screen's emoji row and sounds are now `shared:new-game-hold` and `shared:party`.
+- ~~**Memory's picture on the hub**~~ ✓ (2026-12-28): 🃏 instead of ❓, which means "how to play" inside every game.
+- ~~**Fold & Draw on a phone on its side**~~ ✓ (2026-12-28): the tools sit beside the paper, which was 70×99 px at 667×375.
+- ~~**Bug: can't place a stamp while the emoji panel is open**~~ ✓ (checked 2026-12-28, Emoji Art): it no longer happens. Tapping the paper, dragging on it, and dragging an emoji from the docked panel onto it all place a stamp, by touch, in Chromium.
 - ~~**No page scrolls**~~ ✓ (2026-12-28): Math fun on small upright phones, and Memory, Spot It! and What's Next? on phones held sideways, now fit the screen. `scripts/test-layout.js` (new, in CI) opens every game at each level on nine screen sizes. It also found two Fit It! faults, fixed here: the tray slots could shrink to 0 px wide and push pieces off the screen, and on Hard one very long piece could make a small phone's page scroll.
 - ~~**Shared code checks**~~ ✓ (2026-12-28): `Modal`, `ensureAudio()` and `playTone()`, copied into all 11 games, now sit in `shared:modal` and `shared:tone` blocks that `scripts/check-design.js` compares.
 - ~~**Feat: add an animated tutorial**~~ ✓ (2026-12-28): the "coming soon" cards behind ❓ in nine games are now wordless animated scenes, 22 in total, played by one `shared:tutorial` block (JS + CSS, drift-checked by `scripts/check-design.js`). A 👆 plays each game's real controls; the only sentences go to screen readers. Checked with Playwright at eight screen sizes from 320×568 to 1440×900, by keyboard, and with reduced motion. Also fixed: in Math fun, digits typed while the tutorial overlay was open went into the answer box.

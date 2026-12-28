@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Opens every game in Chrome, at each level and several screen sizes, and
-// fails if the page can scroll. A game that scrolls hides its controls, and a
+// fails if the page can scroll, or if the board or paper is under 120 px. A game that scrolls hides its controls, and a
 // drag on the board can't bring them back. Dev-only: the games ship without
 // dependencies. CI uses the runner's own Chrome. Anywhere else, set
 // CHROME_PATH or let playwright-core find the browser Playwright installed.
@@ -38,17 +38,20 @@ async function check(browser, game, [width, height]) {
     const over = await page.evaluate(([size, deals]) => {
       /* global App */
       const root = document.documentElement;
-      let x = 0, y = 0;
+      let x = 0, y = 0, board = Infinity;
       if (size) App.size = size;
       for (let i = 0; i < deals; i++) {
         App.newGame();
         // Reading a size makes the browser lay the page out first.
         x = Math.max(x, root.scrollWidth - innerWidth);
         y = Math.max(y, root.scrollHeight - innerHeight);
+        const el = document.querySelector('#board, #grid, #canvas-wrap');
+        if (el) board = Math.min(board, el.offsetWidth, el.offsetHeight);
       }
-      return { x, y };
+      return { x, y, small: board < 120 ? board : null };
     }, [level, DEALS]);
     if (over.x > 0 || over.y > 0) problems.push(`${at} ${level || ''}: ${over.x}px too wide, ${over.y}px too tall`);
+    if (over.small !== null) problems.push(`${at} ${level || ''}: the board is only ${over.small}px`);
   }
   await page.close();
 }

@@ -42,25 +42,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 16px 6px;
       flex-shrink: 0;
     }
-    .header-left { display: flex; align-items: center; gap: 8px; }
-    .logo { display: flex; align-items: center; }
-    .top-btns { display: flex; gap: 8px; }
     .top-btn {
       position: relative;
       background: #fff;
       border: 2px solid var(--border);
-      border-radius: 12px;
-      padding: 6px 10px;
       font-family: inherit;
-      font-size: 1.3rem;
       cursor: pointer;
       box-shadow: 0 3px 0 var(--shadow);
       transition: transform .05s, box-shadow .05s;
-      min-width: 48px;
-      min-height: 48px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -68,10 +59,30 @@
       color: inherit;
     }
     .top-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+    /* ===== shared:header-css v1 =====
+       The button row at the top of every game. Buttons are 64 px (principle 4)
+       wherever they fit. A row or column of five (header.five) gets smaller on
+       the smallest phones, 54 px at the least. The logo steps aside when the
+       buttons need its room. --vh is one percent of the visible height,
+       address bar included. */
+    :root { --vh: 1vh; }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+    header, #phase-banner { --btns: 4; --top-btn: min(64px, (100vw - 44px) / var(--btns), (100 * var(--vh) - 48px) / var(--btns)); }
+    header.five { --btns: 5; }
+    header { padding: 8px clamp(10px, (100vw - 350px) / 2, 16px) 4px; }
+    .header-left { display: flex; align-items: center; gap: 6px; }
+    .top-btns { display: flex; gap: 6px; }
+    .top-btn { width: var(--top-btn, 64px); height: var(--top-btn, 64px); flex: none; padding: 0; border-radius: 14px; font-size: 1.6rem; }
+    .logo { display: flex; align-items: center; }
+    @media (max-width: 349px), (max-height: 349px) { header .logo { display: none; } }
+    @media (max-width: 429px), (max-height: 429px) { header.five .logo { display: none; } }
+    /* 🔄 needs a deliberate hold, so an accidental tap can't wipe progress.
+       The ring shows the hold filling up. */
+    .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
+    .top-btn.holding .hold-progress { opacity: .85; }
+    /* ===== end shared:header-css v1 ===== */
     /* New Painting requires a deliberate hold, not a quick tap, so an
        accidental tap can't silently wipe the canvas. */
-    .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
-    .top-btn.holding .hold-progress { opacity: 1; }
 
     main {
       width: 100%;
@@ -1274,9 +1285,9 @@ const App = {
     });
   },
 
-  // New Painting requires a deliberate hold, not a quick tap, so an
-  // accidental tap can't silently wipe the canvas. A quick tap/keypress
-  // does nothing; only a sustained HOLD_MS hold starts a fresh painting.
+  /* ===== shared:new-game-hold v1 =====
+     🔄 starts over only after a HOLD_MS hold, so an accidental tap or key
+     press can't wipe progress. The ring around it fills up meanwhile. */
   bindNewGameHold() {
     const HOLD_MS = 500;
     const btn = this.newGameBtn;
@@ -1285,7 +1296,7 @@ const App = {
 
     const tick = () => {
       const pct = Math.min(100, ((performance.now() - startTime) / HOLD_MS) * 100);
-      ring.style.background = `conic-gradient(rgba(222,117,144,0.85) ${pct}%, transparent ${pct}%)`;
+      ring.style.background = `conic-gradient(var(--accent) ${pct}%, transparent ${pct}%)`;
       if (pct < 100) raf = requestAnimationFrame(tick);
     };
     const start = () => {
@@ -1298,7 +1309,7 @@ const App = {
         active = false;
         btn.classList.remove('holding');
         if (navigator.vibrate) navigator.vibrate(40);
-        this.newGame();
+        this.newGame(true);
       }, HOLD_MS);
     };
     const cancel = () => {
@@ -1325,6 +1336,7 @@ const App = {
       if (e.key === 'Enter' || e.key === ' ') cancel();
     });
   },
+  /* ===== end shared:new-game-hold v1 ===== */
 
   // Normalize pointer coords to 0..1 within the drawable frame so stamps
   // survive canvas resize. On a shared board the frame is the letterboxed

@@ -70,11 +70,15 @@ for (const file of files) {
   if (!precached.includes(dir ? dir + '/' : './')) fail('not in the PAGES array of sw.js, so it would not be installed');
   if (!html.includes('/* ===== shared:pwa v')) fail('missing the shared:pwa block (installs and updates the toybox)');
 
-  // Games also need the shared dialog and sound code, inside its markers:
+  // Games also need the shared dialog, sound and header code, inside its markers:
   // a copy without them would escape the comparison below.
-  for (const name of dir ? ['modal', 'tone'] : []) {
+  for (const name of dir ? ['modal', 'tone', 'header-css'] : []) {
     if (!html.includes(`/* ===== shared:${name} v`)) fail(`missing the shared:${name} block`);
   }
+
+  // One name per difficulty level, in the same order everywhere (principle 9).
+  const levels = [...html.matchAll(/class="size-btn"[^>]*data-size="([^"]*)"/g)].map(l => l[1]).join(' ');
+  if (levels && levels !== 'easy medium hard') fail(`levels are "${levels}", expected "easy medium hard"`);
 
   // Every modal overlay must expose dialog semantics (AUDIT B4). Match each
   // element carrying class="overlay" and confirm the same tag sets role="dialog".

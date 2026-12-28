@@ -53,24 +53,15 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 16px 6px;
     }
-    .header-left { display: flex; align-items: center; gap: 8px; }
-    .logo { display: flex; align-items: center; }
-    .top-btns { display: flex; gap: 8px; }
     .top-btn {
       position: relative;
       background: #fff;
       border: 2px solid var(--border);
-      border-radius: 12px;
-      padding: 6px 10px;
       font-family: inherit;
-      font-size: 1.3rem;
       cursor: pointer;
       box-shadow: 0 3px 0 #dbe3ef;
       transition: transform .05s;
-      min-width: 48px;
-      min-height: 48px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -78,12 +69,28 @@
       color: inherit;
     }
     .top-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #dbe3ef; }
-    /* New Game requires a deliberate hold (not a quick tap) so an accidental
-       tap can't silently wipe the board — same pie-wedge mechanic as the
-       per-cell .press-progress delete gesture below, just retargeted onto
-       this button. */
+    /* ===== shared:header-css v1 =====
+       The button row at the top of every game. Buttons are 64 px (principle 4)
+       wherever they fit. A row or column of five (header.five) gets smaller on
+       the smallest phones, 54 px at the least. The logo steps aside when the
+       buttons need its room. --vh is one percent of the visible height,
+       address bar included. */
+    :root { --vh: 1vh; }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+    header, #phase-banner { --btns: 4; --top-btn: min(64px, (100vw - 44px) / var(--btns), (100 * var(--vh) - 48px) / var(--btns)); }
+    header.five { --btns: 5; }
+    header { padding: 8px clamp(10px, (100vw - 350px) / 2, 16px) 4px; }
+    .header-left { display: flex; align-items: center; gap: 6px; }
+    .top-btns { display: flex; gap: 6px; }
+    .top-btn { width: var(--top-btn, 64px); height: var(--top-btn, 64px); flex: none; padding: 0; border-radius: 14px; font-size: 1.6rem; }
+    .logo { display: flex; align-items: center; }
+    @media (max-width: 349px), (max-height: 349px) { header .logo { display: none; } }
+    @media (max-width: 429px), (max-height: 429px) { header.five .logo { display: none; } }
+    /* 🔄 needs a deliberate hold, so an accidental tap can't wipe progress.
+       The ring shows the hold filling up. */
     .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
-    .top-btn.holding .hold-progress { opacity: 1; }
+    .top-btn.holding .hold-progress { opacity: .85; }
+    /* ===== end shared:header-css v1 ===== */
 
     /* main takes the height left under the header and centres the board +
        pad group in it. layout() picks the arrangement and the cell size. */
@@ -426,9 +433,9 @@
     <div class="settings-card">
       <h2>⚙️</h2>
       <div class="size-row" role="radiogroup" aria-label="Board size">
-        <button class="size-btn" data-size="small" role="radio" aria-label="Easy, 4 by 4, numbers 1 to 4">🐣<small>1–4</small></button>
+        <button class="size-btn" data-size="easy" role="radio" aria-label="Easy, 4 by 4, numbers 1 to 4">🐣<small>1–4</small></button>
         <button class="size-btn" data-size="medium" role="radio" aria-label="Normal, 6 by 6, numbers 1 to 6">🕊️<small>1–6</small></button>
-        <button class="size-btn" data-size="large" role="radio" aria-label="Hard, 8 by 8, numbers 1 to 8">🦅<small>1–8</small></button>
+        <button class="size-btn" data-size="hard" role="radio" aria-label="Hard, 8 by 8, numbers 1 to 8">🦅<small>1–8</small></button>
       </div>
       <div class="setting-row">
         <div class="setting-label">
@@ -460,9 +467,9 @@
     // target keeps ~50% of cells filled at every size — the difficulty step
     // comes from the board itself, not from sparser starts.
     const SIZES = {
-      small:  { n: 4, boxR: 2, boxC: 2, givens: 8 },
+      easy:  { n: 4, boxR: 2, boxC: 2, givens: 8 },
       medium: { n: 6, boxR: 2, boxC: 3, givens: 18 },
-      large:  { n: 8, boxR: 2, boxC: 4, givens: 32 }
+      hard:  { n: 8, boxR: 2, boxC: 4, givens: 32 }
     };
 
     // Board and pad geometry for layout(), published as CSS variables.
@@ -704,7 +711,7 @@
       puzzle: [],
       playGrid: [],
       givenMask: [],
-      size: 'small',
+      size: 'easy',
       n: 4,
       boxR: 2,
       boxC: 2,
@@ -873,11 +880,9 @@
         window.addEventListener('orientationchange', onViewportChange);
       },
 
-      // New Game requires a deliberate hold (not a quick tap) so an
-      // accidental tap can't silently wipe the board — same pie-wedge
-      // mechanic as the per-cell long-press above, retargeted onto this
-      // button. A quick tap/keypress does nothing; only a sustained
-      // HOLD_MS hold fires newGame().
+      /* ===== shared:new-game-hold v1 =====
+         🔄 starts over only after a HOLD_MS hold, so an accidental tap or key
+         press can't wipe progress. The ring around it fills up meanwhile. */
       bindNewGameHold() {
         const HOLD_MS = 500;
         const btn = this.newGameBtn;
@@ -886,7 +891,7 @@
 
         const tick = () => {
           const pct = Math.min(100, ((performance.now() - startTime) / HOLD_MS) * 100);
-          ring.style.background = `conic-gradient(rgba(222,127,102,0.85) ${pct}%, transparent ${pct}%)`;
+          ring.style.background = `conic-gradient(var(--accent) ${pct}%, transparent ${pct}%)`;
           if (pct < 100) raf = requestAnimationFrame(tick);
         };
         const start = () => {
@@ -899,7 +904,7 @@
             active = false;
             btn.classList.remove('holding');
             if (navigator.vibrate) navigator.vibrate(40);
-            this.newGame();
+            this.newGame(true);
           }, HOLD_MS);
         };
         const cancel = () => {
@@ -926,6 +931,7 @@
           if (e.key === 'Enter' || e.key === ' ') cancel();
         });
       },
+      /* ===== end shared:new-game-hold v1 ===== */
 
       // Drag-to-place: press a pad digit and drag it straight onto a cell, as
       // an alternative to the select-cell-then-digit flow. A short press that
@@ -1579,6 +1585,8 @@
         this.renderGrid();
       },
 
+      /* ===== shared:party v1 =====
+         The win screen's emoji row and the sounds around a win or a new deal. */
       renderWinEmojis() {
         const row = document.getElementById('emoji-row');
         const set = this.emojiSets[Math.floor(Math.random() * this.emojiSets.length)];
@@ -1591,6 +1599,37 @@
           this.audioEmoji();
         }));
       },
+
+      // A soft whoosh of fading noise.
+      audioSwoosh() {
+        this.ensureAudio();
+        const ctx = this.audioCtx;
+        const bufferSize = ctx.sampleRate * 0.1;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+        src.connect(gain).connect(ctx.destination);
+        src.start();
+      },
+
+      // A random note that always sounds pleasant (pentatonic).
+      audioEmoji() {
+        const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)];
+        this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
+      },
+
+      // Rising notes, more of them on harder levels.
+      audioWin(notes) {
+        notes.forEach((freq, i) => {
+          setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
+        });
+      },
+      /* ===== end shared:party v1 ===== */
 
       /* ===== shared:tone v1 =====
          Every sound in the toybox is one or more of these short tones. */
@@ -1616,31 +1655,7 @@
       /* ===== end shared:tone v1 ===== */
 
       audioPop() { this.playTone({ type: 'sine', freq: 800, duration: 80, peakGain: 0.18 }); },
-      audioEmoji() {
-        const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)]; // pentatonic chirp
-        this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
-      },
       audioBuzz() { this.playTone({ type: 'sawtooth', freq: 150, duration: 200, peakGain: 0.12 }); },
-      audioSwoosh() {
-        this.ensureAudio();
-        const ctx = this.audioCtx;
-        const bufferSize = ctx.sampleRate * 0.1;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-        const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.12, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
-        src.connect(gain).connect(ctx.destination);
-        src.start();
-      },
-      audioWin(notes) {
-        notes.forEach((freq, i) => {
-          setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
-        });
-      }
     };
 
     App.init();

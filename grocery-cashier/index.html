@@ -45,24 +45,15 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 16px 6px;
     }
-    .header-left { display: flex; align-items: center; gap: 8px; }
-    .logo { display: flex; align-items: center; }
-    .top-btns { display: flex; gap: 8px; }
     .top-btn {
       position: relative;
       background: #fff;
       border: 2px solid var(--border);
-      border-radius: 12px;
-      padding: 6px 10px;
       font-family: inherit;
-      font-size: 1.3rem;
       cursor: pointer;
       box-shadow: 0 3px 0 var(--shadow);
       transition: transform .05s;
-      min-width: 48px;
-      min-height: 48px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -70,10 +61,28 @@
       color: inherit;
     }
     .top-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
-    /* New Game requires a deliberate hold, not a quick tap, so an accidental
-       tap can't silently wipe progress. */
+    /* ===== shared:header-css v1 =====
+       The button row at the top of every game. Buttons are 64 px (principle 4)
+       wherever they fit. A row or column of five (header.five) gets smaller on
+       the smallest phones, 54 px at the least. The logo steps aside when the
+       buttons need its room. --vh is one percent of the visible height,
+       address bar included. */
+    :root { --vh: 1vh; }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+    header, #phase-banner { --btns: 4; --top-btn: min(64px, (100vw - 44px) / var(--btns), (100 * var(--vh) - 48px) / var(--btns)); }
+    header.five { --btns: 5; }
+    header { padding: 8px clamp(10px, (100vw - 350px) / 2, 16px) 4px; }
+    .header-left { display: flex; align-items: center; gap: 6px; }
+    .top-btns { display: flex; gap: 6px; }
+    .top-btn { width: var(--top-btn, 64px); height: var(--top-btn, 64px); flex: none; padding: 0; border-radius: 14px; font-size: 1.6rem; }
+    .logo { display: flex; align-items: center; }
+    @media (max-width: 349px), (max-height: 349px) { header .logo { display: none; } }
+    @media (max-width: 429px), (max-height: 429px) { header.five .logo { display: none; } }
+    /* 🔄 needs a deliberate hold, so an accidental tap can't wipe progress.
+       The ring shows the hold filling up. */
     .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
-    .top-btn.holding .hold-progress { opacity: 1; }
+    .top-btn.holding .hold-progress { opacity: .85; }
+    /* ===== end shared:header-css v1 ===== */
 
     main { width: 100%; max-width: 420px; padding: 8px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 
@@ -303,7 +312,6 @@
       .play-layout { gap: 16px; align-items: center; }
       .col-left { flex: 1 1 0; min-width: 0; max-width: 340px; }
     }
-    @media (orientation: landscape) and (max-height: 340px) { header .logo { display: none; } }
 
     /* ===== shared:tutorial-css v1 =====
        The ❓ overlay: a stage, a dot per scene, ✕ and ▶️. The stage is 26 by 22
@@ -793,9 +801,9 @@ const App = {
     });
   },
 
-  // New Game requires a deliberate hold, not a quick tap, so an accidental
-  // tap can't silently wipe progress. A quick tap/keypress does nothing;
-  // only a sustained HOLD_MS hold starts a fresh set.
+  /* ===== shared:new-game-hold v1 =====
+     🔄 starts over only after a HOLD_MS hold, so an accidental tap or key
+     press can't wipe progress. The ring around it fills up meanwhile. */
   bindNewGameHold() {
     const HOLD_MS = 500;
     const btn = this.newGameBtn;
@@ -804,7 +812,7 @@ const App = {
 
     const tick = () => {
       const pct = Math.min(100, ((performance.now() - startTime) / HOLD_MS) * 100);
-      ring.style.background = `conic-gradient(rgba(92,161,58,0.85) ${pct}%, transparent ${pct}%)`;
+      ring.style.background = `conic-gradient(var(--accent) ${pct}%, transparent ${pct}%)`;
       if (pct < 100) raf = requestAnimationFrame(tick);
     };
     const start = () => {
@@ -844,6 +852,7 @@ const App = {
       if (e.key === 'Enter' || e.key === ' ') cancel();
     });
   },
+  /* ===== end shared:new-game-hold v1 ===== */
 
   randInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); },
 
@@ -1084,6 +1093,8 @@ const App = {
     }
   },
 
+  /* ===== shared:party v1 =====
+     The win screen's emoji row and the sounds around a win or a new deal. */
   renderWinEmojis() {
     const row = document.getElementById('emoji-row');
     const set = this.emojiSets[Math.floor(Math.random() * this.emojiSets.length)];
@@ -1096,6 +1107,37 @@ const App = {
       this.audioEmoji();
     }));
   },
+
+  // A soft whoosh of fading noise.
+  audioSwoosh() {
+    this.ensureAudio();
+    const ctx = this.audioCtx;
+    const bufferSize = ctx.sampleRate * 0.1;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+    src.connect(gain).connect(ctx.destination);
+    src.start();
+  },
+
+  // A random note that always sounds pleasant (pentatonic).
+  audioEmoji() {
+    const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)];
+    this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
+  },
+
+  // Rising notes, more of them on harder levels.
+  audioWin(notes) {
+    notes.forEach((freq, i) => {
+      setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
+    });
+  },
+  /* ===== end shared:party v1 ===== */
 
   openSettings() { this.settingsOverlay.classList.add('show'); this.updateSizeButtons(); Modal.open(this.settingsOverlay, () => this.closeSettings()); },
   closeSettings() { this.settingsOverlay.classList.remove('show'); Modal.close(); },
@@ -1163,32 +1205,6 @@ const App = {
     setTimeout(() => this.playTone({ type: 'triangle', freq: 330, duration: 130, peakGain: 0.1 }), 90);
   },
 
-  audioEmoji() {
-    const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)]; // pentatonic chirp
-    this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
-  },
-
-  audioSwoosh() {
-    this.ensureAudio();
-    const ctx = this.audioCtx;
-    const bufferSize = ctx.sampleRate * 0.1;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
-    src.connect(gain).connect(ctx.destination);
-    src.start();
-  },
-
-  audioWin(notes) {
-    notes.forEach((freq, i) => {   // C-E-G major arpeggio, extended at higher difficulty
-      setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
-    });
-  }
 };
 
 App.init();
