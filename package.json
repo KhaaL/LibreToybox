@@ -16,7 +16,8 @@
     "check:js": "node scripts/check-js.js index.html */index.html",
     "check:design": "node scripts/check-design.js index.html */index.html",
     "test:pyramid": "node scripts/test-pyramid.js",
-    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid"
+    "test:pairs": "node scripts/test-pairs.js",
+    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs"
   },
   "devDependencies": {
     "html-validate": "^11.5.6"

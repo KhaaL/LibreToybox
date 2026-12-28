@@ -35,3 +35,6 @@ jobs:
 
       - name: Test Number Pyramid puzzles
         run: npm run test:pyramid
+
+      - name: Test Pair Up! puzzles
+        run: npm run test:pairs

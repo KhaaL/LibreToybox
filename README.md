@@ -20,6 +20,7 @@ Play now: https://toybox.khalid.se/ or https://khaal.github.io/LibreToybox/
 | **Spot It!** | [`odd-one-out/`](odd-one-out/index.html) | Spot the item that doesn't belong: a grid of emoji where one breaks the hidden rule the others share. 4/6/9 tiles, a subtle sibling-category mode at the hardest level, and a confetti party after a set of rounds. |
 | **Path Home** | [`through-the-woods/`](through-the-woods/index.html) | A forest path puzzle: drag road tiles onto a 4×4 woodland board and tap them to turn, until the road leads Red to a door of the house. On the hardest level a rabbit needs its own road home too. 198 solver-checked puzzles, a 💡 that shows where one tile goes, the same drag-and-tap controls as Fit It!, and a lit-up path before the confetti. |
 | **Number Pyramid** | [`number-pyramid/`](number-pyramid/index.html) | A number puzzle: every block is the sum of the two below it, and the child fills in the blanks by adding and subtracting. 4 to 6 rows, every puzzle solvable without guessing, a ✓ that gently marks numbers to look at again, a two-step 💡, and a wordless tutorial that ends in a small practice pyramid. |
+| **Pair Up!** | [`pair-up/`](pair-up/index.html) | A line puzzle: pull a line from each figure to its twin, without crossing another line. 4×4, 5×5 and 6×6 boards, each with exactly one solution, and a 💡 that marks where one line goes. |
 
 ## Playing & hosting
 

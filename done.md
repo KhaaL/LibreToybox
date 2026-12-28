@@ -6,6 +6,10 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 - ~~**Feat: add an animated tutorial**~~ ✓ (2026-12-28): the "coming soon" cards behind ❓ in nine games are now wordless animated scenes, 22 in total, played by one `shared:tutorial` block (JS + CSS, drift-checked by `scripts/check-design.js`). A 👆 plays each game's real controls; the only sentences go to screen readers. Checked with Playwright at eight screen sizes from 320×568 to 1440×900, by keyboard, and with reduced motion. Also fixed: in Math fun, digits typed while the tutorial overlay was open went into the answer box.
 
+## Pair Up! (`pair-up/index.html`)
+
+- ~~**Implement the game**~~ ✓ (2026-12-28): join each figure with its twin, with lines that never cross. Three levels (4×4, 5×5, 6×6), a seeded generator that only deals boards with exactly one solution, a 💡 hint, a two-scene ❓ tutorial and full keyboard play. `scripts/test-pairs.js` (in CI) checks 500 puzzles per level. Checked in Chromium with Playwright: every level solved by dragging at eight screen sizes from 320×568 to 1440×900 with no scrolling, a keyboard win, and random pulls that never left a crossed or broken line. Its sister puzzle from the same book, Slinga (one loop through every white square), was judged better suited from age 8.
+
 ## Repository / Infrastructure (install and updates)
 
 - ~~**Complete installs from any page, stronger updates**~~ ✓ (2026-12-26): `sw.js` retries each download, resumes a broken install or update, keeps one copy per page, and shows the saved page when the network gives no answer for 4 seconds. The registration code is now one `shared:pwa` block in all 14 pages, which also checks for updates when the network returns and every hour. Fixed: a failed first install was not retried until a page load, and a hub left open since the first visit never reloaded for an update. `scripts/check-design.js` now fails when a page is missing from the install list. Checked in Chromium with Playwright against a local server: installing from each of the 14 pages, then opening all 14 offline.

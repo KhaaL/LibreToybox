@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<!-- LibreToybox · Pair Up! · Licensed under the GNU GPL v3.0; see ../LICENSE -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pair Up!</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪁</text></svg>" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <meta name="theme-color" content="#5F7F95" />
+  <style>
+    :root {
+      --bg1: #F4F7F9;
+      --bg2: #D3DEE6;
+      --accent: #5F7F95;
+      --border: #B4C6D2;
+      --shadow: #CEDAE2;
+      --text: #2F4656;
+      --n: 4;              /* cells per side, set from JS */
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    /* A fixed-height, non-scrolling page: a drag on the board can't scroll it. */
+    html, body { margin: 0; padding: 0; height: 100vh; height: 100dvh; }
+    html { background: var(--bg1); }
+    body {
+      font-family: ui-rounded, 'Hiragino Maru Gothic ProN', Quicksand, Comfortaa, 'Arial Rounded MT Bold', 'Varela Round', Calibri, sans-serif;
+      background: linear-gradient(180deg, var(--bg1), var(--bg2));
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    header {
+      flex: 0 0 auto;
+      width: 100%;
+      max-width: 584px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 6px;
+    }
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    .logo { display: flex; align-items: center; }
+    /* Five header buttons plus the logo need 344 px; on a 320 px phone the
+       logo steps aside so the header doesn't widen the page. */
+    @media (max-width: 340px) { header .logo { display: none; } }
+    .top-btns { display: flex; gap: 8px; }
+    .top-btn {
+      position: relative;
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 1.3rem;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--shadow);
+      transition: transform .05s;
+      min-width: 48px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      color: inherit;
+    }
+    .top-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+    .hold-progress { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .1s; }
+    .top-btn.holding .hold-progress { opacity: 1; }
+
+    /* The board is one square, sized in CSS alone: it takes what the
+       viewport leaves beside the header. --vh is one percent of its height. */
+    :root { --vh: 1vh; --side: min(100vw - 24px, 100 * var(--vh) - 104px, 560px, 120px * var(--n)); --cell: calc((var(--side) - 16px) / var(--n)); }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+    main { flex: 1 1 auto; min-height: 0; width: 100%; padding: 8px 12px 18px; display: flex; align-items: center; justify-content: center; }
+    /* Phone on its side: the header becomes a left column, 🏠 still top-left. */
+    @media (orientation: landscape) and (max-height: 500px) {
+      :root { --side: min(100 * var(--vh) - 24px, 100vw - 110px); }
+      body { flex-direction: row; align-items: stretch; }
+      header { flex-direction: column; width: auto; padding: 12px 0 12px 12px; }
+      header .header-left, header .top-btns { flex-direction: column; }
+      main { flex: 1 1 0; width: auto; padding: 12px; }
+    }
+    @media (orientation: landscape) and (max-height: 340px) { header .logo { display: none; } }
+
+    .grid-wrap {
+      width: var(--side);
+      background: #fff;
+      border: 3px solid var(--border);
+      border-radius: 18px;
+      padding: 5px;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.12);
+    }
+    #board {
+      position: relative;
+      width: calc(var(--n) * var(--cell));
+      height: calc(var(--n) * var(--cell));
+      display: grid;
+      grid-template-columns: repeat(var(--n), 1fr);
+      touch-action: none;
+      cursor: pointer;
+    }
+    .cell { position: relative; margin: 2px; border: 2px solid #DCE5EB; border-radius: calc(var(--cell) * 0.16); background: #FCFDFE; transition: background-color .15s; }
+    .cell.hint { border: 3px dashed #E0A100; background: #FFF6D6; }
+    .cell.pop { animation: pop .3s ease; }
+
+    /* The lines, drawn between the cells and the figures. */
+    #lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+    .line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    #lines.won { filter: drop-shadow(0 0 5px #FFE66D) drop-shadow(0 0 2px #DCBC2E); }
+
+    /* A figure is a full-cell <button>, so the touch target has no dead gaps.
+       #board reads the pointer; the button is there for keys and readers. */
+    .figure {
+      position: absolute;
+      left: calc(var(--c) * var(--cell));
+      top: calc(var(--r) * var(--cell));
+      width: var(--cell);
+      height: var(--cell);
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+    .figure svg { display: block; width: 76%; height: 76%; margin: 12%; overflow: visible; transition: transform .12s; }
+    .figure:focus { outline: none; }
+    .figure:focus-visible { outline: 3px solid var(--text); outline-offset: -4px; border-radius: 14px; }
+    .figure.held svg { transform: scale(1.18); }
+    .figure.deal svg { animation: pop-in .35s ease-out both; animation-delay: var(--d, 0s); }
+    .figure.pop svg { animation: pop .4s ease; }
+    .figure.shake svg { animation: shake .4s ease; }
+    .figure.hop svg { animation: hop .45s ease-out 2; animation-delay: var(--d, 0s); }
+
+    /* Visually hidden, still announced by screen readers (aria-live). */
+    .status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+    @keyframes pop-in { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+    @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.15); } 100% { transform: scale(1); } }
+    @keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-6px); } 30% { transform: translateX(6px); } 45% { transform: translateX(-4px); } 60% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+    @keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-18%); } }
+    @keyframes fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
+    @keyframes wiggle { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-12deg) scale(1.25); } 55% { transform: rotate(9deg) scale(1.12); } 80% { transform: rotate(-4deg) scale(1.04); } }
+
+    .overlay {
+      position: fixed; inset: 0; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      z-index: 100; text-align: center; padding: 20px;
+    }
+    .overlay.show { display: flex; }
+    #win-overlay { background: rgba(255,255,255,0.55); justify-content: flex-end; padding-bottom: 12vh; }
+    #settings-overlay, #tutorial-overlay { background: rgba(255,255,255,0.92); }
+
+    .emoji-row { font-size: 4.5rem; display: flex; gap: 18px; margin-bottom: 22px; }
+    .emoji-row button { background: none; border: none; padding: 0; font: inherit; cursor: pointer; animation: pop-in .6s ease-out both; }
+    .emoji-row button:nth-child(2) { animation-delay: .15s; }
+    .emoji-row button:nth-child(3) { animation-delay: .3s; }
+    .emoji-row button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 12px; }
+    .emoji-row button.wiggle { animation: wiggle .5s ease; }
+
+    .settings-card {
+      background: #fff; border: 3px solid var(--border); border-radius: 18px;
+      padding: 22px 26px; box-shadow: 0 10px 28px rgba(0,0,0,0.15);
+      display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 260px;
+    }
+    .settings-card h2 { margin: 0; font-size: 2rem; }
+    .size-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; max-width: 252px; }
+    .size-btn {
+      width: 72px; height: 72px; border: 2px solid var(--border); border-radius: 16px;
+      background: #fff; font-family: inherit; font-size: 1.7rem; cursor: pointer;
+      box-shadow: 0 4px 0 var(--shadow); transition: transform .05s;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; color: var(--text);
+    }
+    .size-btn small { font-size: 0.72rem; }
+    .size-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--shadow); }
+    .size-btn.active { box-shadow: 0 0 0 4px var(--accent), 0 4px 0 var(--shadow); }
+
+    .confetti { position: fixed; top: 0; left: 0; width: 10px; height: 10px; pointer-events: none; z-index: 101; animation: fall linear forwards; }
+
+    /* ===== shared:tutorial-css v1 =====
+       The ❓ overlay: a stage, a dot per scene, ✕ and ▶️. The stage is 26 by 22
+       units (--u), sized to the viewport, so a scene looks the same on every
+       screen. On a phone on its side the dots and buttons move beside it. */
+    #tutorial-overlay { padding: 8px; }
+    .tut-card {
+      --tut-vh: 1vh;
+      --u: min((100vw - 52px) / 26, (100 * var(--tut-vh) - 190px) / 22, 19px);
+      background: #fff; border: 3px solid var(--border); border-radius: 18px;
+      padding: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.15);
+      display: grid; justify-items: center; gap: 12px;
+    }
+    @supports (height: 1dvh) { .tut-card { --tut-vh: 1dvh; } }
+    .tut-stage { position: relative; width: calc(26 * var(--u)); height: calc(22 * var(--u)); }
+    .tut-dots { display: flex; gap: 8px; }
+    .tut-dots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
+    .tut-dots span.on { background: var(--accent); }
+    .tut-btns { display: flex; gap: 14px; }
+    .tut-btns .top-btn { width: 64px; height: 64px; font-size: 1.7rem; }
+    .tut-say { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (orientation: landscape) and (max-height: 600px) {
+      .tut-card { --u: min((100vw - 160px) / 26, (100 * var(--tut-vh) - 54px) / 22, 19px); grid-template-columns: auto auto; column-gap: 16px; }
+      .tut-stage { grid-row: 1 / 3; grid-column: 1; }
+      .tut-dots { grid-column: 2; align-self: end; }
+      .tut-btns { grid-column: 2; align-self: start; flex-direction: column-reverse; }
+    }
+    /* Everything on the stage: placed and sized in units. */
+    .tut-stage .tut-el {
+      position: absolute; margin: 0; padding: 0; line-height: 1; font-weight: bold;
+      left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u));
+      width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
+      font-size: calc(var(--h) * var(--fs, .62) * var(--u));
+      display: flex; align-items: center; justify-content: center;
+      transition: left .7s ease, top .7s ease, transform .2s ease, opacity .25s ease, background-color .2s, border-color .2s, box-shadow .2s;
+    }
+    .tut-stage .tut-el > svg { width: 84%; height: 84%; }
+    .tut-stage .tut-tile { background: #fff; border: 2px solid var(--border); border-radius: calc(.9 * var(--u)); }
+    .tut-stage .tut-btn { box-shadow: 0 3px 0 var(--shadow, #dbe3ef); }
+    .tut-stage .tut-ring { box-shadow: 0 0 0 4px #E0A100; }
+    .tut-stage .tut-down { transform: scale(.88); }
+    .tut-stage .tut-lift { z-index: 7; transform: scale(1.08); filter: drop-shadow(0 6px 6px rgba(0,0,0,0.25)); }
+    .tut-stage .tut-dim { opacity: .25; }
+    .tut-stage .tut-gone { opacity: 0; transform: scale(.1); }
+    .tut-stage .tut-pop { animation: tut-pop .4s ease; }
+    .tut-stage .tut-yes { background: #DFF5CE; border-color: #96C24E; animation: tut-pop .45s ease; }
+    .tut-stage .tut-no { background: #FFCDD2; border-color: #E53935; animation: tut-shake .4s ease; }
+    .tut-stage .tut-hand { z-index: 9; font-size: calc(4.4 * var(--u)); margin-left: calc(-.4 * var(--u)); pointer-events: none; transform-origin: 40% 0; transition-duration: .5s, .5s, .15s, .2s; }
+    .tut-stage .tut-hand.tut-carry { transition-duration: .7s, .7s, .15s, .2s; }
+    @keyframes tut-pop { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    @keyframes tut-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .tut-stage .tut-el { transition: none; animation: none; }
+    }
+    /* ===== end shared:tutorial-css v1 ===== */
+    /* Things only this game's scenes use. */
+    .tut-stage .tut-square { background: #FCFDFE; border: 2px solid #DCE5EB; border-radius: calc(.8 * var(--u)); }
+    .tut-stage .tut-lines > svg { width: 100%; height: 100%; overflow: visible; }
+    .tut-stage .tut-draw { transition-duration: .3s; transition-timing-function: linear; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .figure svg, .cell { animation: none !important; transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <a class="top-btn" id="back-btn" href="../index.html" aria-label="Back to LibreToybox home">🏠</a>
+      <div class="logo" role="img" aria-label="Pair Up!" title="Pair Up!">
+        <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+          <path d="M12 12 H36 V36" fill="none" stroke="#54A6D2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M12 12 H36 V36" fill="none" stroke="#8ED3F4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="12" cy="12" r="8" fill="#8ED3F4" stroke="#54A6D2" stroke-width="2.5"/>
+          <circle cx="36" cy="36" r="8" fill="#8ED3F4" stroke="#54A6D2" stroke-width="2.5"/>
+          <rect x="5" y="29" width="14" height="14" rx="3" fill="#F9C784" stroke="#DE9A47" stroke-width="2.5"/>
+        </svg>
+      </div>
+    </div>
+    <div class="top-btns">
+      <button class="top-btn" id="help-btn" aria-label="Show where one line goes">💡</button>
+      <button class="top-btn" id="new-game" aria-label="New Game">🔄<span class="hold-progress" aria-hidden="true"></span></button>
+      <button class="top-btn" id="settings-btn" aria-label="Settings">⚙️</button>
+      <button class="top-btn" id="tutorial-btn" aria-label="How to Play">❓</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="grid-wrap">
+      <div id="board" role="group" aria-label="Figures to join in pairs"></div>
+    </div>
+  </main>
+
+  <div class="overlay" id="win-overlay" role="dialog" aria-modal="true" aria-label="You won">
+    <div class="emoji-row" id="emoji-row"></div>
+    <div class="top-btns">
+      <a class="top-btn" id="win-home-btn" href="../index.html" aria-label="Back to LibreToybox home">🏠</a>
+      <button class="top-btn" id="play-again" aria-label="Play Again">🔄</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="settings-overlay" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="settings-card">
+      <h2>⚙️</h2>
+      <div class="size-row" role="radiogroup" aria-label="Difficulty">
+        <button class="size-btn" data-size="easy"   role="radio" aria-label="Easy, 4 by 4">🐣<small>4×4</small></button>
+        <button class="size-btn" data-size="medium" role="radio" aria-label="Normal, 5 by 5">🕊️<small>5×5</small></button>
+        <button class="size-btn" data-size="hard"   role="radio" aria-label="Hard, 6 by 6">🦅<small>6×6</small></button>
+      </div>
+      <button class="top-btn" id="close-settings" aria-label="Close">✕</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="tutorial-overlay" role="dialog" aria-modal="true" aria-label="How to Play">
+    <div class="tut-card">
+      <div class="tut-stage" id="tut-stage" aria-hidden="true"></div>
+      <div class="tut-dots" id="tut-dots" aria-hidden="true"></div>
+      <div class="tut-btns">
+        <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
+        <button class="top-btn" id="tut-next" aria-label="Next">▶️</button>
+      </div>
+      <div class="tut-say" id="tut-say" aria-live="polite"></div>
+    </div>
+  </div>
+
+<script>
+/* ===== pairs-logic =====
+   Config, generator and solver. No DOM in here: scripts/test-pairs.js runs
+   this block on its own in Node, so keep page code out of it. Cells are
+   numbered row by row, r * n + c. */
+const CONFIG = {
+  // Every difficulty number lives here, ordered easy to hard so
+  // celebrationTiers[indexOf(size)] picks the tier (principles 5 and 9).
+  // `pairs` is the allowed [min, max]. `detours` is how many lines, at
+  // least, can't take a shortest way because another one is in it.
+  sizes: {
+    easy:   { n: 4, pairs: [3, 3], detours: [0, 1] },
+    medium: { n: 5, pairs: [4, 5], detours: [1, 2] },
+    hard:   { n: 6, pairs: [5, 6], detours: [3, 6] }
+  },
+  maxTries: 40000,   // one board in about 800 fits Hard; a try takes microseconds
+  minPath: 3,        // cells, both figures included, so twins never touch
+  solverSteps: 60000, // a board the solver can't settle in this many is skipped
+  winDelayMs: 1000,  // the figures hop before the party (gameId-guarded)
+  // Celebration grows with difficulty. Easy is the suite's baseline.
+  celebrationTiers: [
+    { confetti: 60,  notes: [523.25, 659.25, 783.99] },
+    { confetti: 90,  notes: [523.25, 659.25, 783.99, 1046.50] },
+    { confetti: 130, notes: [523.25, 659.25, 783.99, 1046.50, 1318.51] }
+  ],
+  // Canonical LibreToybox pastel palette, used for confetti (design principle 11).
+  palette: ['#F7A6B9','#F9C784','#FFE66D','#A8E6CF','#8ED3F4','#C3B4F7','#FFB3A0','#C8E88A']
+};
+
+const Pairs = {
+  // mulberry32: a small seeded generator, so one seed always gives one puzzle.
+  rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  },
+
+  shuffle(list, rand) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  },
+
+  // The up to four cells beside each cell.
+  neighbours(n) {
+    return Array.from({ length: n * n }, (_, i) => {
+      const r = Math.floor(i / n), c = i % n, list = [];
+      if (r > 0) list.push(i - n);
+      if (c < n - 1) list.push(i + 1);
+      if (r < n - 1) list.push(i + n);
+      if (c > 0) list.push(i - 1);
+      return list;
+    });
+  },
+
+  // One attempt at cutting the whole grid into paths, or null. A path grows
+  // from both ends and never runs beside itself, because that would leave a
+  // shortcut and so a second solution.
+  attempt(cfg, rand) {
+    const { n } = cfg, near = this.neighbours(n);
+    const owner = Array(n * n).fill(-1), paths = [];
+    for (const start of this.shuffle([...owner.keys()], rand)) {
+      if (owner[start] >= 0) continue;
+      const id = paths.length, path = [start], goal = CONFIG.minPath + Math.floor(rand() * n * 2);
+      owner[start] = id;
+      for (let end = 0; end < 2; end++) {
+        while (path.length < goal) {
+          const open = near[path[path.length - 1]].filter(x => owner[x] < 0 && near[x].filter(y => owner[y] === id).length === 1);
+          if (!open.length) break;
+          const next = open[Math.floor(rand() * open.length)];
+          owner[next] = id;
+          path.push(next);
+        }
+        path.reverse();
+      }
+      if (path.length < CONFIG.minPath || paths.length === cfg.pairs[1]) return null;
+      paths.push(path);
+    }
+    return paths.length >= cfg.pairs[0] ? paths : null;
+  },
+
+  // Lines longer than the straightest way between their two figures.
+  detours(n, paths) {
+    return paths.filter(p => {
+      const a = p[0], b = p[p.length - 1];
+      return p.length - 1 > Math.abs(Math.floor(a / n) - Math.floor(b / n)) + Math.abs(a % n - b % n);
+    }).length;
+  },
+
+  // Counts ways to join every pair, up to `limit`. Empty cells are allowed,
+  // as in the game. Returns -1 when it runs out of steps.
+  count(n, ends, limit = 2, maxSteps = CONFIG.solverSteps) {
+    const near = this.neighbours(n), used = Array(n * n).fill(false);
+    ends.flat().forEach(x => { used[x] = true; });
+    let found = 0, steps = 0;
+    const walk = (i, at) => {
+      if (found >= limit || ++steps > maxSteps) return;
+      for (const x of near[at]) {
+        if (x === ends[i][1]) {
+          if (i + 1 < ends.length) walk(i + 1, ends[i + 1][0]); else found++;
+        } else if (!used[x]) {
+          used[x] = true;
+          walk(i, x);
+          used[x] = false;
+        }
+      }
+    };
+    walk(0, ends[0][0]);
+    return steps > maxSteps ? -1 : found;
+  },
+
+  ends(paths) { return paths.map(p => [p[0], p[p.length - 1]]); },
+
+  // `cfg` is one of CONFIG.sizes. Exactly one way to join all pairs exists,
+  // so a hint from the stored paths is always right.
+  generate(cfg, seed, maxTries = CONFIG.maxTries) {
+    const rand = this.rng(seed), { n } = cfg;
+    for (let i = 0; i < maxTries; i++) {
+      const paths = this.attempt(cfg, rand);
+      if (!paths) continue;
+      const d = this.detours(n, paths);
+      if (d < cfg.detours[0] || d > cfg.detours[1]) continue;
+      if (this.count(n, this.ends(paths)) === 1) return { n, paths, fallback: false };
+    }
+    // Never seen in the tests: one straight line per row.
+    return { n, paths: Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => r * n + c)), fallback: true };
+  }
+};
+/* ===== end pairs-logic ===== */
+
+// --- Shared modal a11y helper (copied into each game — the suite ships no
+// bundler). Moves focus into an opened overlay, traps Tab within it, closes on
+// Escape, and restores focus to the opener on close (design principle 8). ---
+const Modal = {
+  opener: null, overlay: null, onDismiss: null, handler: null,
+  focusable(el) {
+    return [...el.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(n => n.getClientRects().length > 0);
+  },
+  open(overlay, onDismiss) {
+    this.opener = document.activeElement;
+    this.overlay = overlay;
+    this.onDismiss = onDismiss || null;
+    const items = this.focusable(overlay);
+    (items[0] || overlay).focus({ preventScroll: true });
+    this.handler = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (this.onDismiss) this.onDismiss(); else this.close();
+      } else if (e.key === 'Tab') {
+        const f = this.focusable(overlay);
+        if (!f.length) { e.preventDefault(); return; }
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !overlay.contains(document.activeElement))) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !overlay.contains(document.activeElement))) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', this.handler, true);
+  },
+  close() {
+    if (this.handler) document.removeEventListener('keydown', this.handler, true);
+    this.handler = null;
+    const opener = this.opener;
+    this.opener = this.overlay = this.onDismiss = null;
+    if (opener && opener.focus) opener.focus({ preventScroll: true });
+  }
+};
+
+// One shape and one palette colour per pair, so colour is never the only
+// clue. Drawn in a 100×100 box, flat fill with a darker edge (principle 11).
+const FIGURES = [
+  { name: 'yellow star',     fill: '#FFE66D', edge: '#DCBC2E', shape: '<path d="M50 6 L63 36 L96 39 L71 61 L79 93 L50 76 L21 93 L29 61 L4 39 L37 36 Z"/>' },
+  { name: 'blue circle',     fill: '#8ED3F4', edge: '#54A6D2', shape: '<circle cx="50" cy="50" r="41"/>' },
+  { name: 'pink heart',      fill: '#F7A6B9', edge: '#DE7590', shape: '<path d="M50 91 C18 66 6 50 6 33 C6 8 39 4 50 28 C61 4 94 8 94 33 C94 50 82 66 50 91 Z"/>' },
+  { name: 'purple diamond',  fill: '#C3B4F7', edge: '#9480DC', shape: '<path d="M50 5 L93 50 L50 95 L7 50 Z"/>' },
+  { name: 'green triangle',  fill: '#A8E6CF', edge: '#6DBF9B', shape: '<path d="M50 9 L95 88 L5 88 Z"/>' },
+  { name: 'orange square',   fill: '#F9C784', edge: '#DE9A47', shape: '<rect x="13" y="13" width="74" height="74" rx="8"/>' }
+];
+const figureSVG = (f) => `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="${f.fill}" stroke="${f.edge}" stroke-width="7" stroke-linejoin="round">${f.shape}</g></svg>`;
+
+// A line through `cells` ([r, c] each), one unit per cell: a darker edge
+// under a flat band. An open end gets a knob that asks to be pulled on.
+const lineSVG = (cells, f, open) => {
+  if (cells.length < 2) return '';
+  const pts = cells.map(([r, c]) => `${c + 0.5},${r + 0.5}`).join(' ');
+  const [r, c] = cells[cells.length - 1];
+  return `<polyline class="line" points="${pts}" stroke="${f.edge}" stroke-width=".36"/>`
+    + (open ? `<circle cx="${c + 0.5}" cy="${r + 0.5}" r=".27" fill="${f.fill}" stroke="${f.edge}" stroke-width=".07"/>` : '')
+    + `<polyline class="line" points="${pts}" stroke="${f.fill}" stroke-width=".24"/>`;
+};
+
+// ❓ scenes, played by the shared Tutorial block below.
+const TUTORIAL = (() => {
+  const C = 5, X = 3, Y = 2.5;
+  const spot = ([r, c]) => ({ x: X + c * C, y: Y + r * C, w: C, h: C });
+  // A 4×3 board. `ends` lists [figure, cell, cell] per pair.
+  const board = (t, ends) => {
+    for (let i = 0; i < 12; i++) {
+      const { x, y } = spot([Math.floor(i / 4), i % 4]);
+      t.add('tut-square', x + 0.15, y + 0.15, C - 0.3, C - 0.3);
+    }
+    const sheet = t.add('tut-lines', X, Y, C * 4, C * 3, '<svg viewBox="0 0 4 3"></svg>');
+    const lines = ends.map(() => []);
+    const paint = () => {
+      sheet.firstChild.innerHTML = lines.map((l, i) => lineSVG(l, FIGURES[ends[i][0]], l.length < l.goal)).join('');
+    };
+    const twins = ends.map(([f, ...cells]) => cells.map((cell) => {
+      const { x, y } = spot(cell);
+      return t.add('', x + 0.4, y + 0.4, C - 0.8, C - 0.8, figureSVG(FIGURES[f]));
+    }));
+    const join = (i) => {
+      twins[i].forEach((el) => t.play(el, 'tut-pop'));
+      t.sound('audioRight');
+    };
+    // Pulls line i through `cells`; `onStep` runs after each one.
+    const draw = async (i, cells, onStep) => {
+      await t.press(spot(cells[0]));
+      t.hand.classList.add('tut-draw');
+      for (let k = 1; k < cells.length; k++) {
+        const { x, y } = spot(cells[k]);
+        t.to(t.hand, x + C / 2 - 1.4, y + C / 2);
+        await t.wait(300);
+        lines[i] = cells.slice(0, k + 1);
+        lines[i].goal = cells.length;
+        if (onStep) onStep(cells[k]);
+        paint();
+        t.sound('audioStep', k);
+      }
+      t.hand.classList.remove('tut-draw');
+      join(i);
+      await t.release(spot(cells[0]));
+      await t.wait(300);
+    };
+    return { lines, twins, draw, paint };
+  };
+  const party = (t, b) => {
+    b.twins.flat().forEach((el) => t.play(el, 'tut-pop'));
+    t.add('tut-pop', 11, 18, 4, 4, '🎉').style.setProperty('--fs', 0.95);
+    t.sound('audioWin', CONFIG.celebrationTiers[0].notes);
+  };
+  return [
+    {
+      say: 'Pull a line from each figure to its twin.',
+      async play(t) {
+        const b = board(t, [[0, [0, 0], [2, 1]], [1, [0, 1], [2, 3]]]);
+        for (const pair of b.twins) {
+          pair.forEach((el) => t.play(el, 'tut-pop'));
+          await t.wait(450);
+        }
+        await b.draw(0, [[0, 0], [1, 0], [2, 0], [2, 1]]);
+        await b.draw(1, [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3]]);
+        party(t, b);
+      }
+    },
+    {
+      say: 'Lines never cross. A new line cuts the old one, so go around.',
+      async play(t) {
+        const b = board(t, [[2, [0, 1], [2, 1]], [1, [1, 0], [1, 2]]]);
+        await b.draw(0, [[0, 1], [1, 1], [2, 1]]);
+        await b.draw(1, [[1, 0], [1, 1], [1, 2]], ([, c]) => {
+          if (c !== 1) return;
+          b.lines[0] = [];
+          t.sound('audioCut');
+          b.twins[0].forEach((el) => t.play(el, 'tut-no'));
+        });
+        await t.wait(500);
+        b.twins[0].forEach((el) => el.classList.remove('tut-no'));
+        await b.draw(0, [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [2, 2], [2, 1]]);
+        party(t, b);
+      }
+    }
+  ];
+})();
+
+/* ===== shared:tutorial v1 =====
+   Plays a game's wordless how-to-play scenes in the ❓ overlay. The game
+   lists them in TUTORIAL: { say, play(t) }. `say` goes to screen readers
+   only. play() is an async script that puts things on the stage and moves a
+   👆 over them with the helpers below; positions are in stage units, 26 wide
+   and 22 high. A scene repeats until ▶️, silently after the first time. With
+   reduced motion it plays once and things jump instead of gliding. The last
+   ▶️ closes the overlay. The game calls start() and stop(). */
+const Tutorial = {
+  run: 0,   // goes up when a scene ends, which strands the old scene's waits
+
+  start(host, scenes) {
+    this.host = host;
+    this.scenes = scenes;
+    this.stage = document.getElementById('tut-stage');
+    this.dots = document.getElementById('tut-dots');
+    this.next = document.getElementById('tut-next');
+    this.dots.innerHTML = scenes.map(() => '<span></span>').join('');
+    this.next.onclick = () => {
+      if (this.scene + 1 < scenes.length) this.show(this.scene + 1);
+      else host.closeTutorial();
+    };
+    this.show(0);
+  },
+
+  stop() {
+    this.run++;
+    this.stage.innerHTML = '';
+  },
+
+  async show(i) {
+    const run = ++this.run, { say, play } = this.scenes[i];
+    this.scene = i;
+    [...this.dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
+    this.next.setAttribute('aria-label', i + 1 < this.scenes.length ? 'Next' : 'Play');
+    document.getElementById('tut-say').textContent = say;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (let loud = true; ; loud = false) {
+      this.stage.innerHTML = '';
+      const t = this.tools(run, loud, still);
+      await t.wait(500);
+      await play(t);
+      t.hand.style.opacity = 0;
+      if (still) return;
+      await t.wait(2200);
+    }
+  },
+
+  tools(run, loud, still) {
+    const t = {
+      still,
+      stage: this.stage,
+      // Never resolves once the scene has been left, so the script just stops.
+      wait: (ms) => new Promise((done) => setTimeout(() => { if (run === this.run) done(); }, ms)),
+      sound: (name, ...args) => { if (loud) this.host[name](...args); },
+      add(cls, x, y, w, h, html = '') {
+        const el = document.createElement('div');
+        el.className = 'tut-el ' + cls;
+        el.innerHTML = html;
+        el.box = { x, y, w, h };
+        for (const k in el.box) el.style.setProperty('--' + k, el.box[k]);
+        this.stage.appendChild(el);
+        return el;
+      },
+      to(el, x, y) {
+        Object.assign(el.box, { x, y });
+        el.style.setProperty('--x', x);
+        el.style.setProperty('--y', y);
+      },
+      // Restarts a one-shot animation class.
+      play(el, cls) {
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+      },
+      // The fingertip goes to the middle of el (or of a bare {x, y, w, h}).
+      async point(el) {
+        const b = el.box || el;
+        t.hand.style.opacity = 1;
+        t.to(t.hand, b.x + b.w / 2 - 1.4, b.y + b.h / 2);
+        await t.wait(650);
+      },
+      async press(el) {
+        await t.point(el);
+        t.hand.classList.add('tut-down');
+        if (el.box) el.classList.add('tut-down');
+        await t.wait(180);
+      },
+      async release(el) {
+        t.hand.classList.remove('tut-down', 'tut-carry');
+        if (el.box) el.classList.remove('tut-down', 'tut-lift');
+        await t.wait(120);
+      },
+      async tap(el) {
+        await t.press(el);
+        await t.release(el);
+      },
+      // Moves el and the finger together, keeping where the finger holds it.
+      async carry(el, x, y) {
+        el.classList.remove('tut-down');
+        el.classList.add('tut-lift');
+        t.hand.classList.add('tut-carry');
+        await t.wait(150);
+        const dx = x - el.box.x, dy = y - el.box.y;
+        t.to(t.hand, t.hand.box.x + dx, t.hand.box.y + dy);
+        t.to(el, x, y);
+        await t.wait(850);
+      },
+      async drag(el, x, y) {
+        await t.press(el);
+        await t.carry(el, x, y);
+        await t.release(el);
+      }
+    };
+    t.hand = t.add('tut-hand', 13, 17, 4.4, 4.4, '👆');
+    t.hand.style.opacity = 0;
+    return t;
+  }
+};
+/* ===== end shared:tutorial v1 ===== */
+
+const App = {
+  size: 'easy',
+  seed: 0,
+  n: 4,
+  pairs: null,      // [{ path, ends: [cell, cell], figure, els }], path = the only solution
+  lines: null,      // what the child has drawn: one list of cells per pair, [] for none
+  owner: null,      // cell -> index of the pair whose figure stands there, or -1
+  drag: null,       // { i, line, base, from, moved, blocked, cut } while a line is being pulled
+  hint: null,       // index of the pair 💡 points at
+  won: false,
+  gameId: 0,
+  audioCtx: null,
+
+  emojiSets: [
+    ['🎉', '🌟', '🏆'],
+    ['🎈', '🌈', '🎊'],
+    ['🥳', '✨', '🍭']
+  ],
+
+  init() {
+    this.cacheDOM();
+    this.bindEvents();
+    // A link ending in #seed=42&level=hard deals that exact puzzle first. It
+    // is a hash because a ?query would miss the offline cache.
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (Object.hasOwn(CONFIG.sizes, params.get('level') || '')) this.size = params.get('level');
+    this.updateSizeButtons();
+    this.newGame(false, /^\d+$/.test(params.get('seed') || '') ? Number(params.get('seed')) : undefined);
+  },
+
+  cacheDOM() {
+    this.board = document.getElementById('board');
+    this.status = document.getElementById('status');
+    this.helpBtn = document.getElementById('help-btn');
+    this.winOverlay = document.getElementById('win-overlay');
+    this.newGameBtn = document.getElementById('new-game');
+    this.playAgainBtn = document.getElementById('play-again');
+    this.settingsOverlay = document.getElementById('settings-overlay');
+    this.settingsBtn = document.getElementById('settings-btn');
+    this.closeSettingsBtn = document.getElementById('close-settings');
+    this.tutorialOverlay = document.getElementById('tutorial-overlay');
+    this.tutorialBtn = document.getElementById('tutorial-btn');
+    this.closeTutorialBtn = document.getElementById('close-tutorial');
+  },
+
+  bindEvents() {
+    this.bindNewGameHold();
+    this.helpBtn.addEventListener('click', () => this.useHint());
+    this.playAgainBtn.addEventListener('click', () => this.newGame(true));
+    this.settingsBtn.addEventListener('click', () => this.openSettings());
+    this.closeSettingsBtn.addEventListener('click', () => this.closeSettings());
+    this.settingsOverlay.addEventListener('click', (e) => {
+      if (e.target === this.settingsOverlay) this.closeSettings();
+    });
+    this.tutorialBtn.addEventListener('click', () => this.openTutorial());
+    this.closeTutorialBtn.addEventListener('click', () => this.closeTutorial());
+    this.tutorialOverlay.addEventListener('click', (e) => {
+      if (e.target === this.tutorialOverlay) this.closeTutorial();
+    });
+    this.settingsOverlay.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.setSize(btn.dataset.size));
+    });
+
+    // One pointer stream for mouse, touch and pen. A second finger is ignored.
+    const b = this.board;
+    b.addEventListener('pointerdown', (e) => {
+      if (this.won || e.button || (this.drag && this.drag.pointer !== undefined)) return;
+      this.letGo();   // a line held by the keyboard stays where it is
+      b.setPointerCapture(e.pointerId);
+      const cell = this.cellAt(e);
+      this.pickUp(cell);
+      this.drag = Object.assign(this.drag || { i: -1 }, { pointer: e.pointerId, from: cell });
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (!this.drag || this.drag.pointer !== e.pointerId || this.drag.i < 0) return;
+      const cell = this.cellAt(e);
+      if (cell !== this.drag.from || this.drag.moved) this.pullTo(cell);
+    });
+    const up = (e) => {
+      if (!this.drag || this.drag.pointer !== e.pointerId) return;
+      const { from, moved } = this.drag;
+      this.letGo();
+      if (!moved && e.type === 'pointerup') this.tap(from);
+    };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+
+    // Keyboard and screen readers (design principle 8): Enter on a figure
+    // picks up its line, arrows pull it, Enter lets go, Escape undoes, and
+    // Delete removes it. Pointer taps also click, with detail above 0.
+    b.addEventListener('click', (e) => {
+      const el = e.target.closest('.figure');
+      if (!el || e.detail || this.won) return;
+      if (this.drag) { this.letGo(); this.updateStatus('Line put down.'); return; }
+      this.pickUp(+el.dataset.cell);
+      this.updateStatus('Line picked up. Pull it with the arrow keys.');
+    });
+    b.addEventListener('keydown', (e) => {
+      const el = e.target.closest('.figure');
+      if (!el || this.won) return;
+      const step = { ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowDown: [1, 0], ArrowLeft: [0, -1] }[e.key];
+      if (step && this.drag) {
+        e.preventDefault();
+        const [r, c] = this.rc(this.drag.line[this.drag.line.length - 1]);
+        const nr = r + step[0], nc = c + step[1];
+        if (nr >= 0 && nr < this.n && nc >= 0 && nc < this.n) this.pullTo(nr * this.n + nc);
+        if (this.drag) this.updateStatus(this.place(this.drag.line[this.drag.line.length - 1]));
+      } else if (e.key === 'Escape' && this.drag) {
+        this.lines = this.drag.base;
+        this.letGo();
+        this.render();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        this.letGo();
+        this.removeLine(this.owner[+el.dataset.cell]);
+      }
+    });
+    b.addEventListener('focusout', () => { if (this.drag && this.drag.pointer === undefined) this.letGo(); });
+  },
+
+  // New Game requires a deliberate hold, not a quick tap, so an accidental
+  // tap can't silently wipe progress. A quick tap/keypress does nothing;
+  // only a sustained HOLD_MS hold deals a new board.
+  bindNewGameHold() {
+    const HOLD_MS = 500;
+    const btn = this.newGameBtn;
+    const ring = btn.querySelector('.hold-progress');
+    let timer = null, raf = null, startTime = null, startPt = null, active = false;
+
+    const tick = () => {
+      const pct = Math.min(100, ((performance.now() - startTime) / HOLD_MS) * 100);
+      ring.style.background = `conic-gradient(rgba(95,127,149,0.85) ${pct}%, transparent ${pct}%)`;
+      if (pct < 100) raf = requestAnimationFrame(tick);
+    };
+    const start = () => {
+      if (active) return;
+      active = true;
+      startTime = performance.now();
+      btn.classList.add('holding');
+      tick();
+      timer = setTimeout(() => {
+        active = false;
+        btn.classList.remove('holding');
+        if (navigator.vibrate) navigator.vibrate(40);
+        this.newGame(true);
+      }, HOLD_MS);
+    };
+    const cancel = () => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      if (raf) cancelAnimationFrame(raf);
+      btn.classList.remove('holding');
+      ring.style.background = '';
+    };
+
+    btn.addEventListener('pointerdown', (e) => { startPt = { x: e.clientX, y: e.clientY }; start(); });
+    btn.addEventListener('pointermove', (e) => {
+      if (!active || !startPt) return;
+      if (Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y) > 10) cancel();
+    });
+    btn.addEventListener('pointerup', cancel);
+    btn.addEventListener('pointercancel', cancel);
+    btn.addEventListener('pointerleave', cancel);
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); }
+    });
+    btn.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') cancel();
+    });
+  },
+
+  newGame(animated, seed = Math.floor(Math.random() * 4294967296)) {
+    this.gameId++;
+    this.winOverlay.classList.remove('show');
+    Modal.close();
+    this.won = false;
+    this.drag = null;
+    this.hint = null;
+    this.seed = seed;
+    if (animated) this.audioSwoosh();
+    const { n, paths } = Pairs.generate(CONFIG.sizes[this.size], seed);
+    const figures = Pairs.shuffle([...FIGURES], Pairs.rng(seed));
+    this.n = n;
+    this.owner = Array(n * n).fill(-1);
+    this.pairs = paths.map((path, i) => {
+      const ends = [path[0], path[path.length - 1]];
+      ends.forEach(cell => { this.owner[cell] = i; });
+      return { path, ends, figure: figures[i] };
+    });
+    this.lines = paths.map(() => []);
+    this.renderBoard(animated);
+    this.updateStatus('Pull a line from each figure to its twin.');
+  },
+
+  rc(cell) { return [Math.floor(cell / this.n), cell % this.n]; },
+  place(cell) { const [r, c] = this.rc(cell); return `row ${r + 1}, column ${c + 1}`; },
+
+  // The cell under the pointer, clamped to the board.
+  cellAt(e) {
+    const box = this.board.getBoundingClientRect(), n = this.n;
+    const at = (v, size) => Math.max(0, Math.min(n - 1, Math.floor(v / size * n)));
+    return at(e.clientY - box.top, box.height) * n + at(e.clientX - box.left, box.width);
+  },
+
+  // ---- Drawing the board ----
+
+  renderBoard(animated) {
+    document.documentElement.style.setProperty('--n', this.n);
+    this.board.dataset.seed = this.seed;   // the number to put in a #seed= link
+    this.board.innerHTML = '<div class="cell"></div>'.repeat(this.n * this.n)
+      + `<svg id="lines" viewBox="0 0 ${this.n} ${this.n}" aria-hidden="true"></svg>`;
+    this.cells = [...this.board.querySelectorAll('.cell')];
+    this.linesEl = document.getElementById('lines');
+    // In board order, so Tab walks the figures row by row.
+    this.pairs.forEach(p => { p.els = []; });
+    this.owner.forEach((i, cell) => {
+      if (i < 0) return;
+      const el = document.createElement('button'), [r, c] = this.rc(cell);
+      el.className = 'figure';
+      el.dataset.cell = cell;
+      el.style.setProperty('--r', r);
+      el.style.setProperty('--c', c);
+      el.innerHTML = figureSVG(this.pairs[i].figure);
+      if (animated) {
+        el.style.setProperty('--d', (r + c) * 45 + 'ms');
+        el.classList.add('deal');
+      }
+      this.pairs[i].els.push(el);
+      this.board.appendChild(el);
+    });
+    this.render();
+  },
+
+  isJoined(i, line = this.lines[i]) {
+    return line.length > 1 && this.owner[line[0]] === i && this.owner[line[line.length - 1]] === i;
+  },
+
+  render() {
+    this.linesEl.innerHTML = this.lines.map((line, i) =>
+      lineSVG(line.map(x => this.rc(x)), this.pairs[i].figure, !this.isJoined(i))).join('');
+    const tint = {};
+    this.lines.forEach((line, i) => { if (this.isJoined(i)) line.forEach(x => { tint[x] = this.pairs[i].figure.fill + '55'; }); });
+    const goal = this.hint === null ? [] : this.pairs[this.hint].path;
+    this.cells.forEach((el, x) => {
+      el.style.backgroundColor = tint[x] || '';
+      el.classList.toggle('hint', goal.includes(x));
+    });
+    this.pairs.forEach((p, i) => p.els.forEach(el => {
+      el.classList.toggle('held', !!this.drag && this.drag.i === i);
+      el.setAttribute('aria-label', `${p.figure.name}, ${this.place(+el.dataset.cell)}, ${this.isJoined(i) ? 'joined' : 'not joined'}`);
+    }));
+  },
+
+  // Restarts a one-shot animation class.
+  replay(el, cls) {
+    el.classList.remove('deal', 'pop', 'shake', 'hop');
+    void el.offsetWidth;
+    el.classList.add(cls);
+  },
+
+  // ---- Pulling lines ----
+
+  // Takes hold of a figure or of any spot on a line. Nothing changes until
+  // the line is pulled, so a tap can still mean something else.
+  pickUp(cell) {
+    let i = this.owner[cell], line = [cell];
+    if (i < 0) {
+      i = this.lines.findIndex(l => l.includes(cell));
+      if (i < 0) return;
+      line = this.lines[i];
+      const at = line.indexOf(cell);
+      // Of a joined line, the longer half stays.
+      if (this.isJoined(i) && at < line.length / 2) line = [...line].reverse();
+      line = line.slice(0, line.indexOf(cell) + 1);
+    }
+    this.drag = { i, line, base: this.lines, moved: false, blocked: -1, cut: false };
+    this.render();
+    this.playTone({ freq: 440, duration: 60, peakGain: 0.1 });
+  },
+
+  letGo() {
+    if (!this.drag) return;
+    this.drag = null;
+    this.render();
+  },
+
+  // Brings the end of the held line to `cell`, one square at a time, so a
+  // fast finger that skips squares still leaves an unbroken line. Going back
+  // over the line shortens it.
+  pullTo(cell) {
+    const d = this.drag, n = this.n, before = d.line.length;
+    let blocked = -1;
+    if (d.line.includes(cell)) d.line = d.line.slice(0, d.line.indexOf(cell) + 1);
+    for (;;) {
+      const head = d.line[d.line.length - 1];
+      if (head === cell || this.isJoined(d.i, d.line)) break;
+      const [r, c] = this.rc(head), [tr, tc] = this.rc(cell);
+      const steps = [];
+      if (tr !== r) steps.push(head + Math.sign(tr - r) * n);
+      if (tc !== c) steps.push(head + Math.sign(tc - c));
+      if (Math.abs(tc - c) > Math.abs(tr - r)) steps.reverse();
+      const free = steps.find(x => this.owner[x] < 0 || this.owner[x] === d.i);
+      if (free === undefined) { blocked = steps[0]; break; }
+      const at = d.line.indexOf(free);
+      d.line = at < 0 ? [...d.line, free] : d.line.slice(0, at + 1);
+    }
+    // Another pair's figure is in the way: it shakes, once per bump.
+    if (blocked >= 0 && blocked !== d.blocked) {
+      this.replay(this.board.querySelector(`.figure[data-cell="${blocked}"]`), 'shake');
+      this.audioOops();
+    }
+    d.blocked = blocked;
+    if (d.line.length !== before) this.audioStep(d.line.length);
+    d.moved = true;
+
+    // Other lines are cut where this one runs. They are worked out from the
+    // lines as they were at pick-up, so pulling back mends them.
+    const mine = new Set(d.line);
+    const wasJoined = this.isJoined(d.i) && this.lines !== d.base;
+    this.lines = d.base.map((line, i) => (i === d.i ? d.line : this.cutLine(i, line, mine)));
+    const cut = d.base.some((line, i) => i !== d.i && line.length !== this.lines[i].length);
+    if (cut && !d.cut) this.audioCut();
+    d.cut = cut;
+    if (this.isJoined(d.i) && !wasJoined) this.onJoined(d.i);
+    this.render();
+    if (this.pairs.every((_, i) => this.isJoined(i))) this.win();
+  },
+
+  // What is left of a line when the cells in `gone` are taken: the longest
+  // piece that still hangs on a figure.
+  cutLine(i, line, gone) {
+    const first = line.findIndex(x => gone.has(x));
+    if (first < 0) return line;
+    const pieces = [line.slice(0, first)];
+    if (this.isJoined(i, line)) {
+      const back = [...line].reverse();
+      pieces.push(back.slice(0, back.findIndex(x => gone.has(x))));
+    }
+    const best = pieces.sort((a, b) => b.length - a.length)[0];
+    return best.length > 1 ? best : [];
+  },
+
+  onJoined(i) {
+    const p = this.pairs[i];
+    p.els.forEach(el => this.replay(el, 'pop'));
+    this.audioRight();
+    this.updateStatus(`${p.figure.name}s joined.`);
+    if (this.hint === i && this.isSolution(i)) this.hint = null;
+  },
+
+  // A tap on a line takes it away; on a lone figure it shows the twin.
+  tap(cell) {
+    let i = this.owner[cell];
+    if (i < 0) i = this.lines.findIndex(l => l.includes(cell));
+    if (i < 0) { this.pop(this.cells[cell]); return; }
+    if (this.lines[i].length) this.removeLine(i);
+    else this.pairs[i].els.forEach(el => this.replay(el, 'pop'));
+  },
+
+  pop(el) {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    this.playTone({ freq: 330, duration: 50, peakGain: 0.06 });
+  },
+
+  removeLine(i) {
+    if (!this.lines[i].length) return;
+    this.lines = this.lines.map((l, k) => (k === i ? [] : l));
+    this.audioSwoosh();
+    this.updateStatus(`${this.pairs[i].figure.name} line removed.`);
+    this.render();
+  },
+
+  // ---- 💡 Hint ----
+
+  isSolution(i) {
+    const line = this.lines[i].join(), path = this.pairs[i].path;
+    return line === path.join() || line === [...path].reverse().join();
+  },
+
+  // Marks the squares of one line. A pair joined another way comes first,
+  // because the solution is unique and that line is what blocks the rest.
+  useHint() {
+    if (this.won) return;
+    this.letGo();
+    const todo = this.pairs.map((_, i) => i).filter(i => !this.isSolution(i));
+    const wrong = todo.find(i => this.isJoined(i));
+    if (!todo.includes(this.hint)) this.hint = wrong === undefined ? todo[0] : wrong;
+    const p = this.pairs[this.hint];
+    this.render();
+    p.els.forEach(el => this.replay(el, 'hop'));
+    this.playTone({ type: 'triangle', freq: 740, duration: 140, peakGain: 0.12 });
+    this.updateStatus(`${p.figure.name}: ${p.path.map(x => this.place(x)).join('; ')}.`);
+  },
+
+  // ---- Winning ----
+
+  win() {
+    this.won = true;
+    this.hint = null;
+    this.letGo();
+    this.linesEl.classList.add('won');
+    this.pairs.forEach((p, i) => p.els.forEach(el => {
+      el.style.setProperty('--d', i * 70 + 'ms');
+      this.replay(el, 'hop');
+    }));
+    const gen = this.gameId;
+    setTimeout(() => { if (gen === this.gameId) this.celebrate(); }, CONFIG.winDelayMs);
+  },
+
+  celebrate() {
+    this.won = true;
+    const tier = CONFIG.celebrationTiers[Object.keys(CONFIG.sizes).indexOf(this.size)];
+    this.audioWin(tier.notes);
+    this.updateStatus('Every pair is joined! Hooray!');
+    this.renderWinEmojis();
+    this.winOverlay.classList.add('show');
+    Modal.open(this.winOverlay, () => this.newGame(true));
+    this.throwConfetti(tier.confetti);
+  },
+
+  throwConfetti(count) {
+    for (let i = 0; i < count; i++) {
+      const conf = document.createElement('div');
+      conf.className = 'confetti';
+      conf.style.left = Math.random() * 100 + 'vw';
+      conf.style.background = CONFIG.palette[Math.floor(Math.random() * CONFIG.palette.length)];
+      conf.style.width = (6 + Math.random() * 8) + 'px';
+      conf.style.height = (6 + Math.random() * 8) + 'px';
+      conf.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+      conf.style.animationDelay = (Math.random() * 0.8) + 's';
+      document.body.appendChild(conf);
+      setTimeout(() => conf.remove(), 4500);
+    }
+  },
+
+  renderWinEmojis() {
+    const row = document.getElementById('emoji-row');
+    const set = this.emojiSets[Math.floor(Math.random() * this.emojiSets.length)];
+    row.innerHTML = set.map(e => `<button>${e}</button>`).join('');
+    // Poking a celebration emoji wiggles it and chirps — a tiny toy.
+    row.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      btn.classList.remove('wiggle');
+      void btn.offsetWidth;
+      btn.classList.add('wiggle');
+      this.audioEmoji();
+    }));
+  },
+
+  openSettings() { this.settingsOverlay.classList.add('show'); this.updateSizeButtons(); Modal.open(this.settingsOverlay, () => this.closeSettings()); },
+  closeSettings() { this.settingsOverlay.classList.remove('show'); Modal.close(); },
+
+  setSize(size) {
+    if (size === this.size) { this.closeSettings(); return; }
+    this.size = size;
+    this.updateSizeButtons();
+    // Close first so the re-deal is visible, never a silent reset behind the
+    // overlay (design principle 9).
+    this.closeSettings();
+    this.newGame(true);
+  },
+
+  updateSizeButtons() {
+    this.settingsOverlay.querySelectorAll('.size-btn').forEach(btn => {
+      const active = btn.dataset.size === this.size;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  },
+
+  openTutorial() {
+    this.tutorialOverlay.classList.add('show');
+    Modal.open(this.tutorialOverlay, () => this.closeTutorial());
+    Tutorial.start(this, TUTORIAL);
+  },
+  closeTutorial() {
+    Tutorial.stop();
+    this.tutorialOverlay.classList.remove('show');
+    Modal.close();
+  },
+
+  // Rises with the line, so a longer line sounds longer.
+  audioStep(length) { this.playTone({ freq: 380 + Math.min(length, 14) * 30, duration: 50, peakGain: 0.08 }); },
+
+  // Another line was cut: a short falling pair of notes.
+  audioCut() {
+    this.playTone({ type: 'triangle', freq: 420, duration: 70, peakGain: 0.1 });
+    setTimeout(() => this.playTone({ type: 'triangle', freq: 300, duration: 90, peakGain: 0.1 }), 70);
+  },
+
+  updateStatus(msg) { this.status.textContent = msg; },
+
+  ensureAudio() {
+    if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+  },
+
+  playTone({ type = 'sine', freq = 440, duration = 100, startGain = 0.0001, peakGain = 0.15 }) {
+    this.ensureAudio();
+    const ctx = this.audioCtx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(startGain, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(peakGain, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration / 1000);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration / 1000 + 0.02);
+  },
+
+  // Rising two-note chime for correct numbers.
+  audioRight() {
+    this.playTone({ type: 'sine', freq: 660, duration: 90, peakGain: 0.16 });
+    setTimeout(() => this.playTone({ type: 'sine', freq: 990, duration: 110, peakGain: 0.14 }), 90);
+  },
+
+  // Gentle "hmm", not a punitive buzz (design principle 3).
+  audioOops() { this.playTone({ type: 'sine', freq: 240, duration: 160, peakGain: 0.1 }); },
+
+  audioEmoji() {
+    const freq = [523, 587, 659, 784, 880][Math.floor(Math.random() * 5)]; // pentatonic chirp
+    this.playTone({ type: 'sine', freq, duration: 140, peakGain: 0.15 });
+  },
+
+  audioSwoosh() {
+    this.ensureAudio();
+    const ctx = this.audioCtx;
+    const bufferSize = ctx.sampleRate * 0.1;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1);
+    src.connect(gain).connect(ctx.destination);
+    src.start();
+  },
+
+  audioWin(notes) {
+    notes.forEach((freq, i) => {   // C-E-G major arpeggio, extended at higher difficulty
+      setTimeout(() => this.playTone({ type: 'sine', freq, duration: 220, peakGain: 0.18 }), i * 180);
+    });
+  }
+};
+
+App.init();
+</script>
+  <script>
+    /* ===== shared:pwa v1 =====
+       Installs and updates the whole toybox, from whichever page is open.
+       Copied into every page and checked by scripts/check-design.js. The one
+       worker, sw.js, sits next to the shared manifest, so its address comes
+       from the manifest link and this block is the same at every depth.
+       Browsers reject blob:/data: workers and file:// has none, so it runs
+       only over http(s). */
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      const sw = navigator.serviceWorker;
+      const workerURL = new URL('sw.js', document.querySelector('link[rel="manifest"]').href);
+
+      // Registers the worker (again, if its first install broke off) and asks
+      // the server for a newer one. Safe to call at any time.
+      const check = () => sw.register(workerURL).then((root) => root.update()).catch(() => {});
+
+      // Pages that hold no state (the hub, <body data-reload-on-update>)
+      // reload when a new version takes over. Games never do, because that
+      // would end a child's round; they are new the next time they open. The
+      // very first install changes nothing on screen, so it is skipped.
+      if ('reloadOnUpdate' in document.body.dataset) {
+        let hadWorker = !!sw.controller;
+        sw.addEventListener('controllerchange', () => {
+          if (hadWorker) location.reload();
+          hadWorker = true;
+        });
+      }
+
+      check();
+      // The browser itself looks for updates only when a page loads. A tablet
+      // can keep one page open for days, so also check when the app comes
+      // back to the front, when the network returns, and every hour in use.
+      const checkIfVisible = () => { if (document.visibilityState === 'visible') check(); };
+      document.addEventListener('visibilitychange', checkIfVisible);
+      window.addEventListener('online', check);
+      window.addEventListener('appinstalled', check);
+      setInterval(checkIfVisible, 60 * 60 * 1000);
+
+      // The installed app asks the browser not to clear its saved games when
+      // the device runs low on space.
+      const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      if (installed && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+      // Drop per-game workers from before the toybox became one app, so the
+      // one root worker controls every page.
+      const rootScope = new URL('./', workerURL).href;
+      sw.getRegistrations().then((regs) => regs.forEach((r) => {
+        if (r.scope !== rootScope && r.scope.startsWith(rootScope)) r.unregister();
+      })).catch(() => {});
+    }
+    /* ===== end shared:pwa v1 ===== */
+  </script>
+</body>
+</html>

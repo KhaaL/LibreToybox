@@ -23,7 +23,8 @@ const PAGES = [
   'grocery-cashier/',
   'guess-next-sequence/',
   'through-the-woods/',
-  'number-pyramid/'
+  'number-pyramid/',
+  'pair-up/'
 ];
 const FILES = [...PAGES, 'manifest.webmanifest'];
 

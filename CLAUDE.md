@@ -32,13 +32,16 @@ LibreToybox/
 │   └── index.html            — Through the Woods (ships as "Path Home"; turn and place road tiles so Red, and on Hard a rabbit, reach the house)
 ├── number-pyramid/
 │   └── index.html            — Number Pyramid (each block is the sum of the two below it; fill in the blanks by adding and subtracting)
+├── pair-up/
+│   └── index.html            — Pair Up! (pull a line from each figure to its twin; lines never cross)
 ├── .github/workflows/
 │   ├── deploy-pages.yml      — auto-deploy to GitHub Pages on push to main
 │   └── ci.yml                — lint (html-validate) + local link check on push/PR
 ├── scripts/
 │   ├── check-links.js        — dependency-free checker: local href/src targets must exist on disk
 │   ├── check-design.js       — PWA scaffolding, dialog semantics, and identical copies of shared code blocks
-│   └── test-pyramid.js       — Number Pyramid solver and generator tests (1,000 puzzles per level)
+│   ├── test-pyramid.js       — Number Pyramid solver and generator tests (1,000 puzzles per level)
+│   └── test-pairs.js         — Pair Up! generator tests (500 puzzles per level, each with exactly one solution)
 ├── index.html                — game hub / landing page (links to all games)
 ├── design_principles.txt     — authoritative design rules (read before any change)
 ├── plan.md                   — pending work (single source of truth)
@@ -51,7 +54,7 @@ LibreToybox/
 └── CLAUDE.md                 — this file
 ```
 
-**Naming:** the project/repository name is **LibreToybox**. Several games' working names in these docs (directory names, architecture-notes headers, plan.md/done.md entries) differ from their player-facing titles — the name shown on the hub card and in the game's own header/title. The drawing game's working name is *Exquisite Corpse*; its player-facing title is **Fold & Draw** (renamed 2026-07-12 from "Combination Man" for a gender-neutral, theme-fitting title, then shortened from "Fold and Pass" on 2026-07-22 — exquisite corpse is traditionally played by folding paper and passing it along). The rest of the games were given shorter, playful player-facing titles on 2026-07-22 for easier reading by 6–8 year olds, while keeping their working names in docs: Child Sudoku → **Mini-Sudoku**, Shape Fit → **Fit It!**, Emoji Paint → **Emoji Art**, Odd One Out → **Spot It!**, What Comes Next? → **What's Next?**. Memory kept its name on both sides. *Through the Woods* (`through-the-woods/`, added 2026-10-19, adapted from a standalone game of that name) ships as **Path Home**. *Number Pyramid* (`number-pyramid/`, added 2026-12-26) has the same working name and title.
+**Naming:** the project/repository name is **LibreToybox**. Several games' working names in these docs (directory names, architecture-notes headers, plan.md/done.md entries) differ from their player-facing titles — the name shown on the hub card and in the game's own header/title. The drawing game's working name is *Exquisite Corpse*; its player-facing title is **Fold & Draw** (renamed 2026-07-12 from "Combination Man" for a gender-neutral, theme-fitting title, then shortened from "Fold and Pass" on 2026-07-22 — exquisite corpse is traditionally played by folding paper and passing it along). The rest of the games were given shorter, playful player-facing titles on 2026-07-22 for easier reading by 6–8 year olds, while keeping their working names in docs: Child Sudoku → **Mini-Sudoku**, Shape Fit → **Fit It!**, Emoji Paint → **Emoji Art**, Odd One Out → **Spot It!**, What Comes Next? → **What's Next?**. Memory kept its name on both sides. *Through the Woods* (`through-the-woods/`, added 2026-10-19, adapted from a standalone game of that name) ships as **Path Home**. *Number Pyramid* (`number-pyramid/`, added 2026-12-26) has the same working name and title, and so does *Pair Up!* (`pair-up/`, added 2026-12-28).
 
 The `grocery-cashier/` directory shipped **Grocery Cashier** (player-facing title **Shop Time**, from the 2026-07-22 renaming above) until 2026-09-26, when it was **replaced in place** by an unrelated new game, **Math fun** — same directory and URL, entirely different content (general mental-arithmetic practice on a register keypad, not a shop-till scenario). Math fun's working name and player-facing title are the same string, so its architecture-notes heading below is titled to match.
 
@@ -69,7 +72,7 @@ The `grocery-cashier/` directory shipped **Grocery Cashier** (player-facing titl
   - **iPhone and iPad limit**: a Home Screen app has its own storage, separate from Safari's. The games download again on the app's first launch, so that launch has to be online.
 - Zero external dependencies — system font stack, procedural audio, inline SVG icons
 - Hosting: GitHub Pages, deployed automatically by `.github/workflows/deploy-pages.yml` on every push to `main` — no external hosting account, no build step, the whole repo is served as-is
-- CI (dev-only, not shipped): `.github/workflows/ci.yml` runs on every push/PR — `npm run lint:html` (html-validate over `index.html` + `*/index.html`, config in `.htmlvalidate.json`), `npm run check:links` (`scripts/check-links.js`, a dependency-free script that verifies every local `href`/`src` resolves to a real file; external/`data:`/fragment links are deliberately skipped — see the script's header comment), `npm run check:js` (syntax-checks every inline `<script>`), and `npm run check:design` (PWA-scaffolding + dialog-semantics conventions, plus the shared-code drift check described under "Shared piece controls", which also covers the `board-layout` blocks), and `npm run test:pyramid` (`scripts/test-pyramid.js`, see the Number Pyramid notes). `package.json` exists purely for this tooling; the games themselves still ship with zero runtime dependencies. Adding a new game as `<dir>/index.html` picks up all four checks automatically through the `*/index.html` pattern.
+- CI (dev-only, not shipped): `.github/workflows/ci.yml` runs on every push/PR — `npm run lint:html` (html-validate over `index.html` + `*/index.html`, config in `.htmlvalidate.json`), `npm run check:links` (`scripts/check-links.js`, a dependency-free script that verifies every local `href`/`src` resolves to a real file; external/`data:`/fragment links are deliberately skipped — see the script's header comment), `npm run check:js` (syntax-checks every inline `<script>`), and `npm run check:design` (PWA-scaffolding + dialog-semantics conventions, plus the shared-code drift check described under "Shared piece controls", which also covers the `board-layout` blocks), and `npm run test:pyramid` (`scripts/test-pyramid.js`, see the Number Pyramid notes), and `npm run test:pairs` (`scripts/test-pairs.js`, see the Pair Up! notes). `package.json` exists purely for this tooling; the games themselves still ship with zero runtime dependencies. Adding a new game as `<dir>/index.html` picks up all four checks automatically through the `*/index.html` pattern.
 
 ## Design Rules (non-negotiable)
 
@@ -177,7 +180,7 @@ Fit It!, Path Home and Number Pyramid also share their layout (Number Pyramid's 
 
 ## Shared tutorials (`tutorial`): Architecture Notes
 
-❓ opens a wordless, animated how-to-play in every game. Nine games share one player: a `Tutorial` object between `/* ===== shared:tutorial v1 =====` and its end marker, plus the CSS between `/* ===== shared:tutorial-css v1 =====` and its end marker. `scripts/check-design.js` checks the copies like `piece-drag`. Number Pyramid keeps its own older tutorial, because its last step is a practice puzzle on the real board.
+❓ opens a wordless, animated how-to-play in every game. Ten games share one player: a `Tutorial` object between `/* ===== shared:tutorial v1 =====` and its end marker, plus the CSS between `/* ===== shared:tutorial-css v1 =====` and its end marker. `scripts/check-design.js` checks the copies like `piece-drag`. Number Pyramid keeps its own older tutorial, because its last step is a practice puzzle on the real board.
 
 - **Scenes** are the game's own `TUTORIAL` array, just above the shared block: `{ say, play(t) }`, two or three per game, one idea each. `say` is the only sentence, and only screen readers get it (`#tut-say`). Nothing on the stage is written text; digits appear where the game itself shows them. A scene about the Hard level carries a 🦅.
 - **`play(t)`** is an async script. `t.add(cls, x, y, w, h, html)` puts an element on the stage; `t.tap`, `t.drag`, `t.press`/`t.carry`/`t.release` move the 👆; `t.wait`, `t.to`, `t.play` and `t.sound` do the rest. Positions are in stage units, 26 wide and 22 high. `--u` is one unit in px and comes from the viewport, so no scene needs its own responsive rules. On a phone on its side the dots and buttons move beside the stage.
@@ -313,6 +316,23 @@ Fit It!, Path Home and Number Pyramid also share their layout (Number Pyramid's 
 - **Tutorial** (❓): two wordless scenes with 3, 5 and 8 (`playTutorial()`): 3 + 5 = 8, then 8 − 3 = 5, with a 👆 showing "tap the block, tap the number". The next ▶️ starts the third step, a `CONFIG.practice` pyramid on the real board (`startPractice()`). The child's own puzzle waits in `App.paused` with its numbers and returns after the win or a tap on ✕, which replaces ❓ while practising (`endPractice()`). 🔄 or a level change also leaves practice, with a new puzzle. It opens only from ❓, because the toybox stores nothing and could not know a first visit.
 - **Layout** is the shared `board-layout` block. Each block is a full-cell `<button>` with a smaller `.face` inside, so there are no dead gaps between targets. The pad is 4×3 under the board and 3×4 beside it. `CONFIG.minCellPx` is 36. Measured Hard cells: 375×667 55 px, 667×375 56 px, 320×568 39 px, tablets 91 px. Six blocks across a phone can't reach the 60 px rule; Easy and Normal do from 360 px width up.
 - **Visual identity**: an orchid background family (`--accent #B55FAE`). Clues are palette-orange stones with a lock icon; the child's blocks are white, dashed while empty.
+- State is in memory only, and async timers carry the `gameId` guard.
+
+## Pair Up!: Architecture Notes
+
+`pair-up/index.html` is a line puzzle, known as Numberlink and taken from a Swedish puzzle book ("Bilda par"): pull a line from each figure to its twin. Lines run up, down and sideways, and each square holds at most one.
+
+- **Difficulty** (🐣 / 🕊️ / 🦅, Easy is the default) lives in `CONFIG.sizes`: a 4×4, 5×5 or 6×6 board with 3, 4 to 5, or 5 to 6 pairs. `detours` is the number of lines longer than the shortest way between their figures: 0 to 1, 1 to 2, and 3 to 6. The book's 10×10 would give 34 px squares on a phone.
+- **The `pairs-logic` block** (`CONFIG` + `Pairs`) has no DOM code. `scripts/test-pairs.js` runs it in Node, like the Number Pyramid block. `#seed=42&level=hard` after the URL deals one exact puzzle, and `#board`'s `data-seed` holds the current seed.
+- **Generator**: `attempt()` cuts the whole grid into paths and keeps their ends as the figures, so a solution always exists. A path never runs beside itself, because that would leave a shortcut. `count()` then tries every way to join the pairs, and only boards with exactly one are dealt. Empty squares count as allowed there, so no "fill every square" rule is needed. The slowest Hard deal in the tests takes about 60 ms.
+- **State** is `lines`: one list of cells per pair, starting at a figure. `render()` redraws all lines, the tint of joined squares and the hint from it.
+- **Pulling**: `pickUp()` takes a figure or any spot on a line; `pullTo()` moves the end one square at a time, so a fast finger leaves no gap. Going back shortens the line. A joined line stops at the twin.
+- **Crossing** another line cuts it (`cutLine()` keeps the longest piece on a figure). Cuts are worked out from `drag.base`, the lines at pick-up, so pulling back mends them within the same drag. Another pair's figure blocks the line, shakes and plays the "hmm".
+- **Taps**: a tap on a line or on a figure with a line removes that line; on a lone figure it makes both twins bounce.
+- **Keyboard**: figures are real `<button>`s. Enter picks up the line, arrows pull it, Enter or leaving the figure puts it down, Escape undoes the pull, Delete removes the line.
+- **💡 Hint** marks the squares of one line from the stored solution. A pair joined another way comes first, since the solution is unique and that line blocks the rest. The marks go when that line is drawn.
+- **Layout** is CSS only (`--side`, `--cell`): one square board needs no solver. On landscape screens up to 500 px high the header becomes a left column. Measured squares, Easy / Normal / Hard: 320×568 70 / 56 / 47 px, 375×667 84 / 67 / 56 px, tablets 116 / 109 / 91 px. Six squares across a phone can't reach the 60 px rule.
+- **Visual identity**: a slate blue-grey background family (`--accent #5F7F95`). Each pair has its own shape and palette colour (`FIGURES`), so colour is never the only clue. `lineSVG()` draws lines on the board and in the tutorial.
 - State is in memory only, and async timers carry the `gameId` guard.
 
 ## Hub — Architecture Notes
