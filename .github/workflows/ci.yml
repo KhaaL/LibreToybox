@@ -38,3 +38,6 @@ jobs:
 
       - name: Test Pair Up! puzzles
         run: npm run test:pairs
+
+      - name: Check that no page scrolls
+        run: npm run test:layout

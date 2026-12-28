@@ -94,11 +94,19 @@
     }
     .pip.filled { background: var(--accent); border-color: var(--accent); transform: scale(1.1); }
 
+    /* --vh is one percent of the visible height, address bar included. */
+    :root { --vh: 1vh; }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
     /* The board is a grid of uniform tiles — same neutral background so the
        ONLY variable a child compares is the emoji's category, never color. */
     #board {
-      width: 100%;
+      /* --tile is the largest square that fits both ways, so the page never
+         scrolls. --h is what the header, the pips and the padding leave. */
+      --w: min(100vw, 420px) - 32px;
+      --h: 100 * var(--vh) - 144px;
+      --tile: min((var(--w) - (var(--cols) - 1) * 12px) / var(--cols), (var(--h) - (var(--rows) - 1) * 12px) / var(--rows));
       display: grid;
+      grid-template-columns: repeat(var(--cols), var(--tile));
       gap: 12px;
       justify-content: center;
     }
@@ -119,6 +127,15 @@
       font-family: inherit;
       transition: transform .08s, box-shadow .08s, opacity .25s;
     }
+    /* Phone on its side: the header becomes a left column, 🏠 still top-left. */
+    @media (orientation: landscape) and (max-height: 500px) {
+      body { flex-direction: row; align-items: stretch; }
+      header { flex-direction: column; width: auto; padding: 12px 0 12px 12px; }
+      header .header-left, header .top-btns { flex-direction: column; }
+      main { flex: 1 1 0; min-width: 0; width: auto; max-width: none; padding: 12px; justify-content: center; }
+      #board { --w: 100vw - 86px; --h: 100 * var(--vh) - 72px; }
+    }
+    @media (orientation: landscape) and (max-height: 340px) { header .logo { display: none; } }
     .tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
     .tile:focus-visible { outline: 4px solid var(--accent); outline-offset: -4px; }
     /* .deal is declared before .correct/.wrong on purpose: it shares their
@@ -391,9 +408,9 @@ const CONFIG = {
   palette: ['#F7A6B9','#F9C784','#FFE66D','#A8E6CF','#8ED3F4','#C3B4F7','#FFB3A0','#C8E88A']
 };
 
-// --- Shared modal a11y helper (copied into each game — the suite ships no
-// bundler). Moves focus into an opened overlay, traps Tab within it, closes on
-// Escape, and restores focus to the opener on close (design principle 8). ---
+/* ===== shared:modal v1 =====
+   Dialog behaviour for every overlay: moves focus in, keeps Tab inside,
+   closes on Escape, and gives focus back to the opener (principle 8). */
 const Modal = {
   opener: null, overlay: null, onDismiss: null, handler: null,
   focusable(el) {
@@ -431,6 +448,7 @@ const Modal = {
     if (opener && opener.focus) opener.focus({ preventScroll: true });
   }
 };
+/* ===== end shared:modal v1 ===== */
 
 // ❓ scenes, played by the shared Tutorial block below.
 const TUTORIAL = (() => {
@@ -790,11 +808,16 @@ const App = {
     this.pipsEl.setAttribute('aria-label', `${this.solved} of ${CONFIG.roundsPerSet} found`);
   },
 
-  renderBoard(animated) {
+  setGrid(count) {
     const { cols } = CONFIG.sizes[this.size];
+    this.board.style.setProperty('--cols', cols);
+    this.board.style.setProperty('--rows', Math.ceil(count / cols));
+  },
+
+  renderBoard(animated) {
     this.board.classList.remove('resolved', 'cooling');
     this.board.setAttribute('aria-label', 'Find the one that does not belong');
-    this.board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    this.setGrid(this.tiles.length);
     this.board.innerHTML = '';
     this.tiles.forEach((emoji, i) => {
       const btn = document.createElement('button');
@@ -949,6 +972,7 @@ const App = {
   revealOddsOnBoard() {
     this.board.classList.remove('resolved');
     this.board.setAttribute('aria-label', 'The odd ones you found');
+    this.setGrid(this.oddsFound.length);
     this.board.innerHTML = '';
     this.oddsFound.forEach((emoji, i) => {
       const div = document.createElement('div');
@@ -1002,6 +1026,8 @@ const App = {
 
   updateStatus(msg) { this.status.textContent = msg; },
 
+  /* ===== shared:tone v1 =====
+     Every sound in the toybox is one or more of these short tones. */
   ensureAudio() {
     if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
@@ -1021,6 +1047,7 @@ const App = {
     osc.start();
     osc.stop(ctx.currentTime + duration / 1000 + 0.02);
   },
+  /* ===== end shared:tone v1 ===== */
 
   audioRight() {
     // Rising two-note chime for a correct find.

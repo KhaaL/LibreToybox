@@ -17,7 +17,7 @@ Completed items live in `done.md`.
 
 ## Emoji Paint (`emoji-paint/index.html`)
 
-- **Bug (high importance): can't place a stamp while the emoji picker panel is expanded** — with the picker open (the wide-screen docked split-view panel, and/or the modal picker), neither drag-and-drop nor tap-to-place gets an emoji from the picker onto the canvas. Reported by the user 2026-07-22; not yet investigated further.
+- **Bug (high importance): can't place a stamp while the emoji picker panel is expanded** — with the picker open (the wide-screen docked split-view panel, and/or the modal picker), neither drag-and-drop nor tap-to-place gets an emoji from the picker onto the canvas. Reported by the user 2026-07-22. Not reproduced on 2026-12-28 in Chromium with the docked panel: a tap and a mouse drag both placed a stamp. A touch drag is still untested.
 - **feat** add ability to paint in emoji paint with normal strokes. Evaluate how this would impact the link sharing feature first.
 - **feat** experimental new layout: horizontal where left half is a emoji picker, and right half is the canvas. Drag and drops emojis from left to right.
 

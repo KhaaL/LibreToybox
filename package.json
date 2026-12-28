@@ -17,9 +17,11 @@
     "check:design": "node scripts/check-design.js index.html */index.html",
     "test:pyramid": "node scripts/test-pyramid.js",
     "test:pairs": "node scripts/test-pairs.js",
-    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs"
+    "test:layout": "node scripts/test-layout.js",
+    "ci": "npm run lint:html && npm run check:links && npm run check:js && npm run check:design && npm run test:pyramid && npm run test:pairs && npm run test:layout"
   },
   "devDependencies": {
-    "html-validate": "^11.5.6"
+    "html-validate": "^11.5.6",
+    "playwright-core": "1.63.0"
   }
 }

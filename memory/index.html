@@ -82,23 +82,40 @@
 
     main { width: 100%; max-width: 420px; padding: 8px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
 
+    /* --vh is one percent of the visible height, address bar included. */
+    :root { --vh: 1vh; }
+    @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+    /* --card is the largest square that fits both ways, so the page never
+       scrolls. 24px is this box's own border and padding. */
     .grid-wrap {
-      width: min(92vw, 360px);
+      --c: var(--cols);
+      --r: var(--rows);
+      --w: 92vw;
+      --h: calc(100 * var(--vh) - 100px);
+      --card: min(78px, (var(--w) - 24px - (var(--c) - 1) * 8px) / var(--c), (var(--h) - 24px - (var(--r) - 1) * 8px) / var(--r));
       background: #fff;
       border: 4px solid #7A8BA6;
       border-radius: 14px;
       padding: 8px;
       box-shadow: 0 8px 22px rgba(0,0,0,0.12);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(var(--c), var(--card));
       gap: 8px;
     }
+    /* Phone on its side: the header becomes a left column, 🏠 still top-left. */
+    @media (orientation: landscape) and (max-height: 500px) {
+      body { flex-direction: row; align-items: stretch; }
+      header { flex-direction: column; width: auto; padding: 12px 0 12px 12px; }
+      header .header-left, header .top-btns { flex-direction: column; }
+      main { flex: 1 1 0; min-width: 0; width: auto; max-width: none; padding: 12px; justify-content: center; }
+      /* Rows and columns swap, so a 6-row board lies on its side too. */
+      .grid-wrap { --c: var(--rows); --r: var(--cols); --w: calc(100vw - 86px); --h: calc(100 * var(--vh) - 24px); }
+    }
+    @media (orientation: landscape) and (max-height: 340px) { header .logo { display: none; } }
 
     .card {
       position: relative;
       aspect-ratio: 1 / 1;
-      min-width: 60px;
-      min-height: 60px;
       background: transparent;
       border: none;
       padding: 0;
@@ -362,9 +379,9 @@
       emojiPool: ['🐶','🐱','🦊','🐸','🐢','🦋','🐝','🐙','🐬','🦉','🍓','🍌','🍉','🌈','⭐','🚀','🎈','🌻']
     };
 
-    // --- Shared modal a11y helper (copied into each game — the suite ships no
-    // bundler). Moves focus into an opened overlay, traps Tab within it, closes
-    // on Escape, and restores focus to the opener on close (design principle 8). ---
+    /* ===== shared:modal v1 =====
+       Dialog behaviour for every overlay: moves focus in, keeps Tab inside,
+       closes on Escape, and gives focus back to the opener (principle 8). */
     const Modal = {
       opener: null, overlay: null, onDismiss: null, handler: null,
       focusable(el) {
@@ -402,6 +419,7 @@
         if (opener && opener.focus) opener.focus({ preventScroll: true });
       }
     };
+    /* ===== end shared:modal v1 ===== */
 
     // ❓ scenes, played by the shared Tutorial block below.
     const TUTORIAL = (() => {
@@ -724,7 +742,9 @@
 
       renderBoard(dealAnimation) {
         this.board.innerHTML = '';
-        this.board.style.gridTemplateColumns = `repeat(${CONFIG.sizes[this.size].cols}, 1fr)`;
+        const { pairs, cols } = CONFIG.sizes[this.size];
+        this.board.style.setProperty('--cols', cols);
+        this.board.style.setProperty('--rows', pairs * 2 / cols);
         this.cards.forEach((card, i) => {
           const btn = document.createElement('button');
           btn.className = 'card';
@@ -939,6 +959,8 @@
         this.status.textContent = msg;
       },
 
+      /* ===== shared:tone v1 =====
+         Every sound in the toybox is one or more of these short tones. */
       ensureAudio() {
         if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
@@ -958,6 +980,7 @@
         osc.start();
         osc.stop(ctx.currentTime + duration / 1000 + 0.02);
       },
+      /* ===== end shared:tone v1 ===== */
 
       audioFlip() { this.playTone({ type: 'sine', freq: 640, duration: 70, peakGain: 0.14 }); },
       audioMatch() {

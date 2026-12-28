@@ -61,8 +61,8 @@ Humane first software: no tracking, spyware, addictive feedback loops or require
 
 ## 7. Offline-First, Single-File Architecture
 
-- **Deliver as one self-contained HTML file** with inline CSS, JS, and embedded assets — plus a tiny sibling `sw.js` for offline caching when served over http(s).
-- **Use a Blob URL for the runtime manifest; register the service worker from the local `sw.js` with a relative path.** Browsers reject blob:/data: service-worker script URLs, so the worker must be a real file.
+- **Deliver as one self-contained HTML file** with inline CSS, JS, and embedded assets. One `sw.js` at the root, shared by every page, adds offline caching when served over http(s).
+- **The whole toybox is one installable app.** Every page links the one `manifest.webmanifest` and registers the one `sw.js`, both at the root. No game has its own. Browsers reject blob:/data: service-worker script URLs, so the worker must be a real file.
 - **No external runtime dependencies.** Use system font stacks (no font CDNs); generate icons and audio procedurally.
 
 ---
@@ -96,5 +96,5 @@ Humane first software: no tracking, spyware, addictive feedback loops or require
 ## 11. One Color System Across the Toybox
 
 - **One shared pastel set.** Shape Fit's `CONFIG.palette` is the canonical LibreToybox palette (pink `#F7A6B9`, orange `#F9C784`, yellow `#FFE66D`, mint `#A8E6CF`, blue `#8ED3F4`, purple `#C3B4F7`, coral `#FFB3A0`, green `#C8E88A`, each with a darker same-hue edge). New game-piece colors, confetti, and accents are picked from it — no one-off saturated colors.
-- **Each game's identity comes from its background hue family only** (Sudoku warm cream, Shape Fit mint, Memory ice blue, Fold and Pass lavender). Everything on top speaks the shared language: white panels, flat pastel fills with a darker same-hue edge, gold ring for the active choice.
+- **Each game's identity comes from its background hue family only** (Sudoku warm cream, Shape Fit mint, Memory ice blue, Fold & Draw lavender). Everything on top speaks the shared language: white panels, flat pastel fills with a darker same-hue edge, gold ring for the active choice.
 - **No gradients on interactive elements** — a flat fill with a darker edge is what reads as "a piece you can touch."

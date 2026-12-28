@@ -202,7 +202,7 @@
     /* Slots keep their size forever — an empty slot is an invisible spacer,
        so the tray never reflows while the child is dragging. A slot is also
        the piece's touch target, at least CONFIG.minHitPx square. */
-    .slot { position: relative; touch-action: none; cursor: grab; }
+    .slot { position: relative; flex-shrink: 0; touch-action: none; cursor: grab; }
     .slot.deal { animation: pop .3s ease-out both; animation-delay: var(--d, 0s); }
     .slot.out, .piece.out { animation: suction .22s ease-in forwards; }
 
@@ -411,8 +411,10 @@
       sizes: {
         tiny:  { n: 4, minPiece: 3, maxPiece: 4 },
         mini:  { n: 5, minPiece: 3, maxPiece: 5 },
-        // Hard deals every piece turned a random way; a tap turns it.
-        small: { n: 6, minPiece: 3, maxPiece: 5, rotate: true }
+        // Hard deals every piece turned a random way; a tap turns it. Its
+        // square tray slots are as wide as a piece is long, so maxSpan keeps
+        // long pieces from filling a small phone's screen.
+        small: { n: 6, minPiece: 3, maxPiece: 5, maxSpan: 4, rotate: true }
       },
       // Celebration grows with difficulty — Easy is today's unchanged baseline,
       // Normal/Hard add more confetti and extra rising notes on the same fanfare.
@@ -445,9 +447,9 @@
       ]
     };
 
-    // --- Shared modal a11y helper (copied into each game — the suite ships no
-    // bundler). Moves focus into an opened overlay, traps Tab within it, closes
-    // on Escape, and restores focus to the opener on close (design principle 8). ---
+    /* ===== shared:modal v1 =====
+       Dialog behaviour for every overlay: moves focus in, keeps Tab inside,
+       closes on Escape, and gives focus back to the opener (principle 8). */
     const Modal = {
       opener: null, overlay: null, onDismiss: null, handler: null,
       focusable(el) {
@@ -485,6 +487,7 @@
         if (opener && opener.focus) opener.focus({ preventScroll: true });
       }
     };
+    /* ===== end shared:modal v1 ===== */
 
     /* ===== shared:piece-drag v1 =====
        One set of piece controls for the toybox's grid-packing games
@@ -1491,9 +1494,11 @@
         this.gameId++;
         this.won = false;
         PieceDrag.reset();
-        const { n, minPiece, maxPiece, rotate } = CONFIG.sizes[this.size];
+        const { n, minPiece, maxPiece, maxSpan = n, rotate } = CONFIG.sizes[this.size];
         this.N = n;
-        this.pieces = this.shuffle(this.generatePieces(n, minPiece, maxPiece));
+        do {
+          this.pieces = this.shuffle(this.generatePieces(n, minPiece, maxPiece));
+        } while (this.pieces.some(p => Math.max(p.rows, p.cols) > maxSpan));
         if (rotate) {
           this.pieces.forEach(p => {
             for (let k = Math.floor(Math.random() * 4); k > 0; k--) {
@@ -1742,6 +1747,8 @@
 
       /* ---------- audio ---------- */
 
+      /* ===== shared:tone v1 =====
+         Every sound in the toybox is one or more of these short tones. */
       ensureAudio() {
         if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
@@ -1761,6 +1768,7 @@
         osc.start();
         osc.stop(ctx.currentTime + duration / 1000 + 0.02);
       },
+      /* ===== end shared:tone v1 ===== */
 
       audioPickup() { this.playTone({ type: 'sine', freq: 660, duration: 60, peakGain: 0.1 }); },
       audioPlace() {

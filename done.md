@@ -4,6 +4,8 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## All games
 
+- ~~**No page scrolls**~~ ✓ (2026-12-28): Math fun on small upright phones, and Memory, Spot It! and What's Next? on phones held sideways, now fit the screen. `scripts/test-layout.js` (new, in CI) opens every game at each level on nine screen sizes. It also found two Fit It! faults, fixed here: the tray slots could shrink to 0 px wide and push pieces off the screen, and on Hard one very long piece could make a small phone's page scroll.
+- ~~**Shared code checks**~~ ✓ (2026-12-28): `Modal`, `ensureAudio()` and `playTone()`, copied into all 11 games, now sit in `shared:modal` and `shared:tone` blocks that `scripts/check-design.js` compares.
 - ~~**Feat: add an animated tutorial**~~ ✓ (2026-12-28): the "coming soon" cards behind ❓ in nine games are now wordless animated scenes, 22 in total, played by one `shared:tutorial` block (JS + CSS, drift-checked by `scripts/check-design.js`). A 👆 plays each game's real controls; the only sentences go to screen readers. Checked with Playwright at eight screen sizes from 320×568 to 1440×900, by keyboard, and with reduced motion. Also fixed: in Math fun, digits typed while the tutorial overlay was open went into the answer box.
 
 ## Pair Up! (`pair-up/index.html`)

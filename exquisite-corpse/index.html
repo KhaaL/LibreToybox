@@ -500,9 +500,9 @@
 </div>
 
 <script>
-// --- Shared modal a11y helper (copied into each game — the suite ships no
-// bundler). Moves focus into an opened overlay, traps Tab within it, closes on
-// Escape, and restores focus to the opener on close (design principle 8). ---
+/* ===== shared:modal v1 =====
+   Dialog behaviour for every overlay: moves focus in, keeps Tab inside,
+   closes on Escape, and gives focus back to the opener (principle 8). */
 const Modal = {
   opener: null, overlay: null, onDismiss: null, handler: null,
   focusable(el) {
@@ -540,6 +540,7 @@ const Modal = {
     if (opener && opener.focus) opener.focus({ preventScroll: true });
   }
 };
+/* ===== end shared:modal v1 ===== */
 
 // ❓ scenes, played by the shared Tutorial block below. Three players draw
 // head, body and legs; each sees only the ends of the lines above.
@@ -1382,6 +1383,8 @@ const App = {
     this.modeWideBtn.setAttribute('aria-checked', tall ? 'false' : 'true');
   },
 
+  /* ===== shared:tone v1 =====
+     Every sound in the toybox is one or more of these short tones. */
   ensureAudio() {
     if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
@@ -1401,6 +1404,7 @@ const App = {
     osc.start();
     osc.stop(ctx.currentTime + duration / 1000 + 0.02);
   },
+  /* ===== end shared:tone v1 ===== */
 
   audioStrokeStart() {
     this.playTone({ type: 'sine', freq: 600, duration: 20, peakGain: 0.05 });
