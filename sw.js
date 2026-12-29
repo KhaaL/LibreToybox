@@ -26,7 +26,7 @@ const PAGES = [
   'number-pyramid/',
   'pair-up/'
 ];
-const FILES = [...PAGES, 'manifest.webmanifest'];
+const FILES = [...PAGES, 'manifest.webmanifest', 'icon.svg', 'icon-512.png'];
 
 const RETRY_MS = [1000, 4000];     // waits between tries for one file
 const DOWNLOAD_LIMIT_MS = 60000;   // gives up on one stuck download
@@ -116,7 +116,7 @@ async function page(e) {
   return Promise.race([usable, patience]);
 }
 
-// Everything else (the manifest) answers from the cache at once and
+// Everything else (the manifest and the icons) answers from the cache at once and
 // refreshes it in the background.
 async function asset(e) {
   const cache = await caches.open(CACHE);
