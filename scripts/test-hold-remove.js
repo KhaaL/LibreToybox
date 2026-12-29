@@ -41,6 +41,8 @@ async function pieces(browser, dir, level, touch) {
   ok(await app('PieceDrag.HOLD_MS') === 500, 'the hold is not 500 ms');
   // A longer hold here, so a busy machine can't turn a tap into a hold.
   await app(`PieceDrag.HOLD_MS = ${HOLD}; 0`);
+  // An easy Path Home can have one tile, and a won board ignores holds.
+  await app('App.checkWin = () => {}; 0');
   await app(`App.size = '${level}'; App.newGame(); 0`);
   await page.waitForTimeout(900);
 
