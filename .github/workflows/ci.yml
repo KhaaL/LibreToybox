@@ -50,3 +50,6 @@ jobs:
 
       - name: Test that every tutorial plays once
         run: npm run test:tutorials
+
+      - name: Test that Number Pyramid answers at once
+        run: npm run test:pyramid-play

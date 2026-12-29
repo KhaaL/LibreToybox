@@ -166,7 +166,7 @@
     /* Hint: the three blocks get a gold ring, and the one to fill a "?". */
     .block.hint .face { box-shadow: 0 0 0 4px #E0A100; }
     .block.hint-target.empty:not(.selected) .face::before { content: '?'; color: #B98500; }
-    /* Check: a wrong block keeps a red edge and a thinking face until it is
+    /* A wrong block keeps a red edge and a thinking face until it is
        changed, so colour is never the only sign. */
     .block.wrong .face { background: #FFCDD2; border: 3px solid #E53935; }
     .badge { position: absolute; left: -7%; top: -9%; font-size: calc(var(--cell) * 0.3); line-height: 1; }
@@ -234,7 +234,7 @@
     .key:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
     .key.confirm { background: var(--accent); color: #fff; border-color: var(--accent); }
     .key.back { background: #FFB3A0; color: #8A3D2C; border-color: #E58C77; }
-    /* Every block is filled: point at ✓ once, in case some are wrong. */
+    /* Every block is filled, but one number is too short: point at ✓ once. */
     .key.ready { animation: pop .5s ease; box-shadow: 0 0 0 4px #E0A100; }
 
     /* Visually hidden, still announced by screen readers (aria-live). */
@@ -680,7 +680,6 @@ const App = {
   sel: null,                     // [r, c] of the block taking digits, or null
   fresh: false,                  // true until the first key after a tap: that key replaces the old number
   hint: null,                    // { step, stage } from Pyramid.nextStep()
-  maxDigits: 2,
   paused: null,                  // the child's own puzzle while the practice one is on the board
   won: false,
   gameId: 0,
@@ -763,7 +762,7 @@ const App = {
       const key = e.target.closest('.key'), block = e.target.closest('.block');
       if (key) this.onKey(key.dataset.key);
       else if (block) this.tapBlock(+block.dataset.r, +block.dataset.c);
-      else this.select(null);
+      else this.leave(null);
     });
     // Physical-keyboard parity (design principle 8): digits, Backspace,
     // Escape, and arrows to walk between blocks.
@@ -774,9 +773,9 @@ const App = {
         e.preventDefault();
         // Typing on a focused open block chooses it first.
         const f = document.activeElement.closest('.block.open');
-        if (f && !f.classList.contains('selected')) this.select([+f.dataset.r, +f.dataset.c]);
+        if (f && !f.classList.contains('selected')) this.leave([+f.dataset.r, +f.dataset.c]);
         this.onKey(k === 'Backspace' ? 'back' : k);
-      } else if (k === 'Escape') this.select(null);
+      } else if (k === 'Escape') this.leave(null);
       else if (k.startsWith('Arrow')) this.moveFocus(e);
       else if (k === 'Enter' && !document.activeElement.closest('button, a')) this.check();
     });
@@ -882,8 +881,6 @@ const App = {
     // While practising, ❓ becomes ✕: the way back to the paused puzzle.
     this.tutorialBtn.textContent = this.paused ? '✕' : '❓';
     this.tutorialBtn.setAttribute('aria-label', this.paused ? 'Back to my puzzle' : 'How to Play');
-    // As many digits as the level's largest possible top block has.
-    this.maxDigits = String(cfg.bottom[1] * 2 ** (cfg.rows - 1)).length;
     this.renderBoard(animated);
     BoardLayout.fit(this);
     this.updateStatus('Tap an empty block, then type its number.');
@@ -913,7 +910,12 @@ const App = {
     this.sumEl.id = 'sum';
     this.sumEl.setAttribute('aria-hidden', 'true');   // useHint() announces it in #status
     this.board.appendChild(this.sumEl);
-    this.eachBlock((b, r, c) => this.renderBlock(r, c));
+    this.eachBlock((b, r, c) => {
+      // A puzzle that comes back from practice keeps its marks.
+      const v = this.values[r][c];
+      if (v && v !== this.solution[r][c]) b.classList.add('wrong');
+      this.renderBlock(r, c);
+    });
     this.updateReady();
   },
 
@@ -943,12 +945,38 @@ const App = {
   // ---- Entering numbers ----
 
   // The chosen block stays chosen while a number is typed, because it can
-  // have up to three digits. A second tap, a tap beside it, or ✓ lets go.
+  // have up to three digits. A right number, a second tap, a tap beside it,
+  // or ✓ lets go.
   select(at) {
     if (this.sel) this.blocks[this.sel[0]][this.sel[1]].classList.remove('selected');
     this.sel = at;
     this.fresh = true;
     if (at) this.blocks[at[0]][at[1]].classList.add('selected');
+  },
+
+  // The child goes on to another block, or to none. A number with too few
+  // digits gets its answer now. Returns whether it was wrong.
+  leave(at) {
+    const old = this.sel;
+    this.select(at);
+    if (!old || this.won) return false;
+    const [r, c] = old, v = this.values[r][c];
+    if (!v || v === this.solution[r][c] || this.blocks[r][c].classList.contains('wrong')) return false;
+    this.judge(r, c);
+    return true;
+  },
+
+  // Answers one number at once: green and a chime, or red, 🤔 and a "hmm".
+  // The solution is unique, so "wrong" is simply "not the solution number".
+  judge(r, c) {
+    const b = this.blocks[r][c], v = this.values[r][c], right = v === this.solution[r][c];
+    b.classList.toggle('wrong', !right);
+    this.renderBlock(r, c);
+    this.replay(b, right ? 'right' : 'shake');
+    if (right) this.audioRight(); else this.audioOops();
+    this.updateStatus(right ? `${v} is right.` : `${v}, look again.`);
+    this.updateReady();
+    return right;
   },
 
   tapBlock(r, c) {
@@ -959,7 +987,7 @@ const App = {
       return;
     }
     const same = this.sel && this.sel[0] === r && this.sel[1] === c;
-    this.select(same ? null : [r, c]);
+    if (this.leave(same ? null : [r, c])) return;   // its "hmm" is the sound
     this.playTone({ freq: same ? 330 : 440, duration: 60, peakGain: 0.1 });
   },
 
@@ -972,8 +1000,8 @@ const App = {
     let next;
     if (k === 'back') next = this.fresh ? 0 : Math.floor(old / 10);
     else next = (this.fresh ? 0 : old) * 10 + Number(k);
-    // No leading zero, and no more digits than this level can need.
-    if (k !== 'back' && (next === 0 || String(next).length > this.maxDigits)) {
+    // No leading zero.
+    if (k !== 'back' && next === 0) {
       this.replay(this.blocks[r][c], 'shake');
       this.audioOops();
       return;
@@ -986,6 +1014,11 @@ const App = {
     if (next) this.replay(this.blocks[r][c], 'pop');
     this.renderBlock(r, c);
     this.afterChange();
+    // The last expected digit brings the answer. After a wrong number the
+    // block stays chosen, and the next digit starts over.
+    if (this.won || k === 'back' || String(next).length < String(this.solution[r][c]).length) return;
+    if (this.judge(r, c)) this.select(null);
+    else this.fresh = true;
   },
 
   // A key with no block chosen: point at the blocks that want a number.
@@ -1005,12 +1038,14 @@ const App = {
   },
 
   updateReady() {
-    this.okKey.classList.toggle('ready', this.values.flat().every(Boolean) && !Pyramid.isComplete(this.values));
+    const full = this.values.flat().every(Boolean);
+    const unmarked = (row, r) => row.some((v, c) => v !== this.solution[r][c] && !this.blocks[r][c].classList.contains('wrong'));
+    this.okKey.classList.toggle('ready', full && this.values.some(unmarked));
   },
 
   // ---- ✓ Check and 💡 Hint ----
 
-  // The solution is unique, so "wrong" is simply "not the solution number".
+  // Ends a number that is too short, and shows all answers so far again.
   check() {
     if (this.won) return;
     this.select(null);
@@ -1026,6 +1061,7 @@ const App = {
     });
     if (!wrong && !right) { this.showEmpty(); return; }
     if (wrong) this.audioOops(); else this.audioRight();
+    this.updateReady();
     this.updateStatus(wrong ? `${wrong} to look at again, ${right} right.` : `All ${right} right so far.`);
   },
 
