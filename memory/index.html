@@ -18,6 +18,8 @@
          Blue keeps the whole game in its ice-blue background family. */
       --back: #8ED3F4;
       --back-edge: #54A6D2;
+      /* The card cover: white diamonds. It must not look like a button or a face. */
+      --cover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='white' d='M22 13l9 9-9 9-9-9zM50 13l9 9-9 9-9-9zM78 13l9 9-9 9-9-9zM22 41l9 9-9 9-9-9zM50 41l9 9-9 9-9-9zM78 41l9 9-9 9-9-9zM22 69l9 9-9 9-9-9zM50 69l9 9-9 9-9-9zM78 69l9 9-9 9-9-9zM36 27l9 9-9 9-9-9zM64 27l9 9-9 9-9-9zM36 55l9 9-9 9-9-9zM64 55l9 9-9 9-9-9z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
       --matched-bg: #EAFBEF;
       --matched-border: #7CCB8B;
       --border: #B0C4DE;
@@ -154,10 +156,8 @@
       -webkit-backface-visibility: hidden;
     }
     .card-face.back {
-      background: var(--back);
+      background: var(--cover) var(--back);
       border-color: var(--back-edge);
-      color: rgba(255,255,255,0.9);
-      font-size: clamp(1.2rem, 6vw, 1.7rem);
     }
     .card-face.front {
       background: #fff;
@@ -300,7 +300,7 @@
     }
     /* ===== end shared:tutorial-css v1 ===== */
     /* Things only this game's scenes use. */
-    .tut-stage .tut-back { background: var(--back); border-color: var(--back-edge); color: rgba(255,255,255,0.9); }
+    .tut-stage .tut-back { background: var(--cover) var(--back); border-color: var(--back-edge); }
     .tut-stage .tut-turn { transform: scaleX(0); }
     /* tutorial scenes: end */
   </style>
@@ -312,7 +312,7 @@
       <div class="logo" role="img" aria-label="Memory" title="Memory">
         <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
           <rect x="3" y="8" width="24" height="30" rx="6" fill="#8ED3F4" stroke="#54A6D2" stroke-width="2" transform="rotate(-8 15 23)"/>
-          <text x="14" y="30" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-size="16" fill="#fff" transform="rotate(-8 15 23)">?</text>
+          <path d="M9 11.5l3.5 3.5-3.5 3.5-3.5-3.5zM21 11.5l3.5 3.5-3.5 3.5-3.5-3.5zM15 19.5l3.5 3.5-3.5 3.5-3.5-3.5zM9 27.5l3.5 3.5-3.5 3.5-3.5-3.5zM21 27.5l3.5 3.5-3.5 3.5-3.5-3.5z" fill="#fff" transform="rotate(-8 15 23)"/>
           <rect x="21" y="10" width="24" height="30" rx="6" fill="#fff" stroke="#54A6D2" stroke-width="2.5" transform="rotate(8 33 25)"/>
           <text x="33" y="31" text-anchor="middle" font-size="15" transform="rotate(8 33 25)">🐶</text>
         </svg>
@@ -430,14 +430,14 @@
     const TUTORIAL = (() => {
       const faces = ['🐱', '🐶', '🐶', '🐱'];
       const deal = (t) => faces.map((face, i) => {
-        const el = t.add('tut-tile tut-btn tut-back', 4 + (i % 2) * 9.4, 1.4 + Math.floor(i / 2) * 9.8, 8.6, 8.6, '❓');
+        const el = t.add('tut-tile tut-btn tut-back', 4 + (i % 2) * 9.4, 1.4 + Math.floor(i / 2) * 9.8, 8.6, 8.6);
         el.face = face;
         return el;
       });
       const turn = async (t, el, up) => {
         el.classList.add('tut-turn');
         await t.wait(180);
-        el.textContent = up ? el.face : '❓';
+        el.textContent = up ? el.face : '';
         el.classList.toggle('tut-back', !up);
         el.classList.remove('tut-turn');
       };
@@ -758,7 +758,7 @@
           btn.setAttribute('role', 'gridcell');
           this.syncCardEl(btn, card);
           btn.innerHTML = `<span class="card-inner">
-            <span class="card-face back" aria-hidden="true">❓</span>
+            <span class="card-face back" aria-hidden="true"></span>
             <span class="card-face front" aria-hidden="true">${card.emoji}</span>
           </span>`;
           if (dealAnimation) {

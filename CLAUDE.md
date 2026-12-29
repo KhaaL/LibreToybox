@@ -154,7 +154,7 @@ These copied blocks sit between `shared:<name> v1` markers, and `scripts/check-d
 
 `memory/index.html` — pairs-matching game:
 - All tuning lives in the `CONFIG` object at the top of the script: board sizes (`easy` 8 pairs / `medium` 10 pairs / `hard` 12 pairs, all 4 columns wide for portrait phones), flip duration, mismatch hold time, deal stagger, and the emoji face pool
-- Card backs are the canonical palette's sky blue — flat `#8ED3F4` fill with a darker same-hue `#54A6D2` edge (design principle 11), never a gradient; the accent/theme-color is the same `#54A6D2` so the whole game stays in its ice-blue background family
+- Card backs are the canonical palette's sky blue — flat `#8ED3F4` fill with a darker same-hue `#54A6D2` edge (design principle 11), never a gradient, with 13 white diamonds (`--cover`, an inline SVG that the tutorial's cards use too). Until 2026-12-29 the cover was ❓, which is also the tutorial button; the accent/theme-color is the same `#54A6D2` so the whole game stays in its ice-blue background family
 - **Card size is CSS only**: `--card` is the largest square that fits both ways, up to 78 px, so the page never scrolls. `renderBoard()` sets `--cols` and `--rows`. On a phone on its side the header becomes a left column, and rows and columns swap, so Hard is 6 wide and 4 high (62 px cards at 568×320, 78 px at 844×390)
 - Cards are real `<button>`s — one `click` stream covers mouse, touch, pen **and** Enter/Space keyboard activation; no pointer/touch pairing needed (no long-press gesture in this game)
 - 3D flip via CSS: `.card-inner` rotates `rotateY(180deg)`, both faces use `backface-visibility: hidden`
