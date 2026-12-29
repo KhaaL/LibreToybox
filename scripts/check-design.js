@@ -46,6 +46,11 @@ if (!fs.existsSync(path.join(ROOT, 'sw.js'))) {
       console.error(`sw.js: PAGES lists ${p}, which has no index.html`);
       errors++;
     }
+    // An install downloads each game's picture too.
+    if (p !== './' && !fs.existsSync(path.join(ROOT, p, 'icon.svg'))) {
+      console.error(`sw.js: ${p} has no icon.svg`);
+      errors++;
+    }
   }
 }
 
