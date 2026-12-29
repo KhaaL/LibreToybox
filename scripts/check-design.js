@@ -68,7 +68,7 @@ for (const file of files) {
 
   const dir = path.relative(ROOT, path.dirname(path.resolve(file))).split(path.sep).join('/');
   const up = dir ? '../' : '';
-  for (const icon of [`rel="icon" href="${up}icon.svg"`, `rel="apple-touch-icon" href="${up}icon-512.png"`]) {
+  for (const icon of [`rel="icon" href="${up}icon.svg"`, `rel="apple-touch-icon" href="${up}icon-ios.png"`]) {
     if (!html.includes(icon)) fail(`missing <link ${icon}>`);
   }
   if (!precached.includes(dir ? dir + '/' : './')) fail('not in the PAGES array of sw.js, so it would not be installed');

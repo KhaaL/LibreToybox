@@ -43,8 +43,9 @@ LibreToybox/
 │   └── test-hold-remove.js   — holds, taps and drags what a hold removes: pieces in Fit It! and Path Home, lines in Pair Up!, Fold & Draw's 🗑️
 ├── sw.js                     — the one service worker: installs and updates every page
 ├── manifest.webmanifest      — the one app manifest, linked by every page
-├── icon.svg                  — the app icon, a cut-paper kite: browser tabs, the hub's title, installs
-├── icon-512.png              — the same kite with square corners and more margin: Android masks, iPhone and iPad
+├── icon.svg                  — the app icon, a cut-paper kite on a transparent background: browser tabs, the hub's title, installs
+├── icon-512.png              — the same as a picture, for installs that can't use SVG
+├── icon-ios.png              — the same kite on cream for iPhone and iPad, which paint transparent areas black
 ├── index.html                — game hub / landing page (links to all games)
 ├── design_principles.txt     — authoritative design rules (read before any change)
 ├── plan.md                   — pending work (single source of truth)
@@ -67,7 +68,7 @@ The `grocery-cashier/` directory shipped **Grocery Cashier** (player-facing titl
 - HTML5 Canvas API for drawing (exquisite-corpse)
 - Web Audio API for procedural sound (all games)
 - PWA: the **whole toybox is one installable app**: one shared `manifest.webmanifest` (linked by every page; `id`, `start_url` and `scope` are all `/`, so installing from any page installs the same app and it opens on the hub) and **one** root-scoped `sw.js`. There is no per-game app, manifest or worker.
-  - **Install** (`sw.js`): downloads every page in `PAGES` plus the manifest and the two icon files, all or nothing. Each file gets three tries. If one still fails, the previous worker and its full set of pages stay in charge, and the next check downloads only the missing files. Each page has one cache entry under its directory URL (`keyFor()`), so `memory/`, `memory/index.html` and `memory/?x=1` are the same copy.
+  - **Install** (`sw.js`): downloads every page in `PAGES` plus the manifest and the three icon files, all or nothing. Each file gets three tries. If one still fails, the previous worker and its full set of pages stay in charge, and the next check downloads only the missing files. Each page has one cache entry under its directory URL (`keyFor()`), so `memory/`, `memory/index.html` and `memory/?x=1` are the same copy.
   - **New version on every deploy**: `sw.js` ships with `const VERSION = 'dev'`, and `deploy-pages.yml` stamps the commit SHA over it, so the worker's bytes and its cache name change. Never bump it by hand. Downloads carry `?v=<sha>` and `cache: 'reload'`, which gets past older copies in a CDN or the browser's HTTP cache (GitHub Pages sends `max-age=600`).
   - **Update checks** come from the `shared:pwa` block, a small `<script>` at the end of every page, identical everywhere and drift-checked by `scripts/check-design.js`. It checks on page load, when the app returns to the front, when the network returns, after installing, and every hour in use. Each check registers again first, so a first install that broke off restarts without a page load. In the installed app it also asks for persistent storage, so the browser doesn't clear the games when space runs low.
   - **When a new version shows**: the hub carries `<body data-reload-on-update>` and reloads at once, because it holds no state. Games never reload, so a round is never cut off; they are new the next time they open.
@@ -369,7 +370,7 @@ See `plan.md` — it is the **single source of truth** for open bugs and feature
 
 ## Adding a New Game
 
-1. Join the single unified PWA — **do not** add a per-game `sw.js` or a per-game manifest. In `<head>`, link the shared manifest and icons, and set the game's own theme-color: `<link rel="icon" href="../icon.svg" type="image/svg+xml" />` + `<link rel="apple-touch-icon" href="../icon-512.png" />` + `<link rel="manifest" href="../manifest.webmanifest" />` + `<meta name="theme-color" content="#yourhue" />` (the meta tints browser chrome per page; the installed app's color comes from the shared manifest). Copy the `<script>` holding the `shared:pwa` block, unchanged, from the end of any game to just before `</body>`. Then add the new game's directory (`'yourgame/'`) to `PAGES` in the root `sw.js`, the list an install downloads. CI fails if either step is missed.
+1. Join the single unified PWA — **do not** add a per-game `sw.js` or a per-game manifest. In `<head>`, link the shared manifest and icons, and set the game's own theme-color: `<link rel="icon" href="../icon.svg" type="image/svg+xml" />` + `<link rel="apple-touch-icon" href="../icon-ios.png" />` + `<link rel="manifest" href="../manifest.webmanifest" />` + `<meta name="theme-color" content="#yourhue" />` (the meta tints browser chrome per page; the installed app's color comes from the shared manifest). Copy the `<script>` holding the `shared:pwa` block, unchanged, from the end of any game to just before `</body>`. Then add the new game's directory (`'yourgame/'`) to `PAGES` in the root `sw.js`, the list an install downloads. CI fails if either step is missed.
 2. Copy the `shared:modal`, `shared:tone` and `shared:header-css` blocks unchanged, plus the audio helpers you need — don't use external audio files. CI fails if either block is missing
 3. No external fonts or CDNs — use the system font stack from the existing games
 4. Follow all 11 design principles in `design_principles.txt`

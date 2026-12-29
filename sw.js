@@ -26,7 +26,7 @@ const PAGES = [
   'number-pyramid/',
   'pair-up/'
 ];
-const FILES = [...PAGES, 'manifest.webmanifest', 'icon.svg', 'icon-512.png'];
+const FILES = [...PAGES, 'manifest.webmanifest', 'icon.svg', 'icon-512.png', 'icon-ios.png'];
 
 const RETRY_MS = [1000, 4000];     // waits between tries for one file
 const DOWNLOAD_LIMIT_MS = 60000;   // gives up on one stuck download
