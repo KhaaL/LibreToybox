@@ -27,6 +27,8 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## Number Pyramid (`number-pyramid/index.html`)
 
+- ~~**Wrong numbers leave by themselves**~~ ✓ (2026-12-29): the block shakes, turns red and is empty again, as in Mini-Sudoku.
+- ~~**💡 takes the next number**~~ ✓ (2026-12-29): after a hint, the digits go to the block with the "?" without a tap on it.
 - ~~**Answers without ✓**~~ ✓ (2026-12-29): a number is judged as soon as it has the expected number of digits. A number that is too short is judged when the child leaves the block or presses ✓.
 - ~~**Implement the game**~~ ✓ (2026-12-26): a pyramid where each block is the sum of the two below it. Three levels of 4, 5 and 6 rows, plus a 3-row practice pyramid as the tutorial's last step (it was the Easy level first, and too easy), a seeded generator that only accepts puzzles its add-or-subtract solver can finish, ✓ Check, a two-press 💡 hint, and the suite's first real ❓ tutorial. `scripts/test-pyramid.js` (in CI) checks 1,000 puzzles per level and a 6-row reference puzzle that needs exactly 4 subtractions. Checked with Playwright: a hint-guided win by touch on every level, and no overflow on 10 viewports from 320×568 to 1440×900. Architecture notes in `CLAUDE.md`.
 

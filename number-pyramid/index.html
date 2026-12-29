@@ -167,8 +167,8 @@
     /* Hint: the three blocks get a gold ring, and the one to fill a "?". */
     .block.hint .face { box-shadow: 0 0 0 4px #E0A100; }
     .block.hint-target.empty:not(.selected) .face::before { content: '?'; color: #B98500; }
-    /* A wrong block keeps a red edge and a thinking face until it is
-       changed, so colour is never the only sign. */
+    /* A wrong block has a red edge and a thinking face until it empties,
+       so colour is never the only sign. */
     .block.wrong .face { background: #FFCDD2; border: 3px solid #E53935; }
     .badge { position: absolute; left: -7%; top: -9%; font-size: calc(var(--cell) * 0.3); line-height: 1; }
 
@@ -413,6 +413,7 @@ const CONFIG = {
               fallback: [[3, 5, 2], [0, 0], [0]] },
   maxTries: 300,
   practiceEndMs: 1800, // the solved practice pyramid stays this long before the own puzzle returns
+  wrongMs: 700,      // a wrong number shakes and stays red this long, then its block is empty again
   winDelayMs: 900,   // the blocks bounce row by row before the party (gameId-guarded)
   // Board geometry for BoardLayout. minCellPx is the floor for tiny phones.
   maxBoardPx: 560,
@@ -912,9 +913,6 @@ const App = {
     this.sumEl.setAttribute('aria-hidden', 'true');   // useHint() announces it in #status
     this.board.appendChild(this.sumEl);
     this.eachBlock((b, r, c) => {
-      // A puzzle that comes back from practice keeps its marks.
-      const v = this.values[r][c];
-      if (v && v !== this.solution[r][c]) b.classList.add('wrong');
       this.renderBlock(r, c);
     });
     this.updateReady();
@@ -932,7 +930,7 @@ const App = {
     if (wrong && !badge) face.insertAdjacentHTML('beforeend', '<span class="badge" aria-hidden="true">🤔</span>');
     else if (!wrong && badge) badge.remove();
     b.setAttribute('aria-label', `Row ${r + 1} from the bottom, block ${c + 1}: ${v || 'empty'}`
-      + (this.clues[r][c] ? ', locked' : '') + (wrong ? ', look again' : ''));
+      + (this.clues[r][c] ? ', locked' : '') + (wrong ? ', try again' : ''));
   },
 
   // Restarts a one-shot animation class.
@@ -970,14 +968,31 @@ const App = {
   // Answers one number at once: green and a chime, or red, 🤔 and a "hmm".
   // The solution is unique, so "wrong" is simply "not the solution number".
   judge(r, c) {
-    const b = this.blocks[r][c], v = this.values[r][c], right = v === this.solution[r][c];
+    const v = this.values[r][c], right = this.mark(r, c);
+    if (right) this.audioRight(); else this.audioOops();
+    this.updateStatus(right ? `${v} is right.` : `${v} is not right. Try again.`);
+    this.updateReady();
+    return right;
+  },
+
+  // Shows one answer. A wrong number leaves its block after the shake, unless
+  // the child has already started on a new one.
+  mark(r, c) {
+    const b = this.blocks[r][c], right = this.values[r][c] === this.solution[r][c];
     b.classList.toggle('wrong', !right);
     this.renderBlock(r, c);
     this.replay(b, right ? 'right' : 'shake');
-    if (right) this.audioRight(); else this.audioOops();
-    this.updateStatus(right ? `${v} is right.` : `${v}, look again.`);
-    this.updateReady();
-    return right;
+    clearTimeout(b.emptying);
+    if (right) return true;
+    const gen = this.gameId;
+    b.emptying = setTimeout(() => {
+      if (gen !== this.gameId) return;
+      this.values[r][c] = 0;
+      b.classList.remove('wrong');
+      this.renderBlock(r, c);
+      this.updateReady();
+    }, CONFIG.wrongMs);
+    return false;
   },
 
   tapBlock(r, c) {
@@ -995,6 +1010,8 @@ const App = {
   onKey(k) {
     if (this.won) return;
     if (k === 'ok') { this.check(); return; }
+    // After 💡, a digit goes to the block with the "?" by itself.
+    if (!this.sel && this.hint && k !== 'back') this.select(this.hint.step.target);
     if (!this.sel) { this.showEmpty(); return; }
     const [r, c] = this.sel;
     const old = this.values[r][c];
@@ -1011,6 +1028,7 @@ const App = {
     if (k === 'back') this.playTone({ freq: 300, duration: 60, peakGain: 0.07 });
     else this.playTone({ freq: 520, duration: 60, peakGain: 0.1 });
     this.values[r][c] = next;
+    clearTimeout(this.blocks[r][c].emptying);
     this.blocks[r][c].classList.remove('wrong');
     if (next) this.replay(this.blocks[r][c], 'pop');
     this.renderBlock(r, c);
@@ -1054,21 +1072,18 @@ const App = {
     this.eachBlock((b, r, c) => {
       const v = this.values[r][c];
       if (this.clues[r][c] || !v) return;
-      const bad = v !== this.solution[r][c];
-      b.classList.toggle('wrong', bad);
-      this.renderBlock(r, c);
-      this.replay(b, bad ? 'shake' : 'right');
-      if (bad) wrong++; else right++;
+      if (this.mark(r, c)) right++; else wrong++;
     });
     if (!wrong && !right) { this.showEmpty(); return; }
     if (wrong) this.audioOops(); else this.audioRight();
     this.updateReady();
-    this.updateStatus(wrong ? `${wrong} to look at again, ${right} right.` : `All ${right} right so far.`);
+    this.updateStatus(wrong ? `${wrong} to try again, ${right} right.` : `All ${right} right so far.`);
   },
 
   // First press: ring the next group the solver would use. Second press:
   // show its sum or subtraction. Works from the clues and the correct
-  // entries, so a wrong number never leads the hint astray.
+  // entries, so a wrong number never leads the hint astray. The chosen block
+  // is let go, so the next digit goes to the "?".
   useHint() {
     if (this.won) return;
     if (!this.hint) {
@@ -1085,6 +1100,11 @@ const App = {
       this.updateStatus(`${s.a} ${s.op === '+' ? 'plus' : 'minus'} ${s.b} is ${s.value}.`);
     }
     const { cells, target } = this.hint.step;
+    const [tr, tc] = target;
+    const typing = this.sel && this.sel[0] === tr && this.sel[1] === tc
+      && this.values[tr][tc] && !this.blocks[tr][tc].classList.contains('wrong');
+    if (typing) this.fresh = true;   // the number from the hint replaces a begun one
+    else this.leave(null);
     cells.forEach(([r, c]) => {
       this.blocks[r][c].classList.add('hint');
       this.replay(this.blocks[r][c], 'pop');
@@ -1231,6 +1251,8 @@ const App = {
   // own puzzle waits in `paused` and comes back with its numbers in place.
   startPractice() {
     this.closeTutorial();
+    // Numbers that are wrong or half typed don't wait along.
+    this.eachBlock((b, r, c) => { if (this.values[r][c] !== this.solution[r][c]) this.values[r][c] = 0; });
     this.paused = this.puzzle;
     this.show(this.deal(CONFIG.practice), true);
   },
