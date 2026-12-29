@@ -232,7 +232,7 @@
     .confetti { position: fixed; top: 0; left: 0; width: 10px; height: 10px; pointer-events: none; z-index: 101; animation: fall linear forwards; }
 
     /* ===== shared:tutorial-css v1 =====
-       The ❓ overlay: a stage, a dot per scene, ✕ and ▶️. The stage is 26 by 22
+       The ❓ overlay: a stage, a dot per scene, ✕ and replay. The stage is 26 by 22
        units (--u), sized to the viewport, so a scene looks the same on every
        screen. On a phone on its side the dots and buttons move beside it. */
     #tutorial-overlay { padding: 8px; }
@@ -352,7 +352,7 @@
       <div class="tut-dots" id="tut-dots" aria-hidden="true"></div>
       <div class="tut-btns">
         <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
-        <button class="top-btn" id="tut-next" aria-label="Next">▶️</button>
+        <button class="top-btn" id="tut-replay" aria-label="Replay"><svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M12 5a8 8 0 1 1-7.5 5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12.6 1v8L7.4 5zM10 9.6v6.8l5.4-3.4z" fill="currentColor"/></svg></button>
       </div>
       <div class="tut-say" id="tut-say" aria-live="polite"></div>
     </div>
@@ -503,24 +503,20 @@ const TUTORIAL = (() => {
    lists them in TUTORIAL: { say, play(t) }. `say` goes to screen readers
    only. play() is an async script that puts things on the stage and moves a
    👆 over them with the helpers below; positions are in stage units, 26 wide
-   and 22 high. A scene repeats until ▶️, silently after the first time. With
-   reduced motion it plays once and things jump instead of gliding. The last
-   ▶️ closes the overlay. The game calls start() and stop(). */
+   and 22 high. The scenes play once, one after the other, and the last picture
+   stays until replay or ✕. With reduced motion things jump instead of gliding.
+   The game calls start() and stop(). */
 const Tutorial = {
-  run: 0,   // goes up when a scene ends, which strands the old scene's waits
+  run: 0,   // goes up on replay and ✕, which strands the old script's waits
 
   start(host, scenes) {
     this.host = host;
     this.scenes = scenes;
     this.stage = document.getElementById('tut-stage');
     this.dots = document.getElementById('tut-dots');
-    this.next = document.getElementById('tut-next');
     this.dots.innerHTML = scenes.map(() => '<span></span>').join('');
-    this.next.onclick = () => {
-      if (this.scene + 1 < scenes.length) this.show(this.scene + 1);
-      else host.closeTutorial();
-    };
-    this.show(0);
+    document.getElementById('tut-replay').onclick = () => this.playAll();
+    this.playAll();
   },
 
   stop() {
@@ -528,31 +524,29 @@ const Tutorial = {
     this.stage.innerHTML = '';
   },
 
-  async show(i) {
-    const run = ++this.run, { say, play } = this.scenes[i];
-    this.scene = i;
-    [...this.dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
-    this.next.setAttribute('aria-label', i + 1 < this.scenes.length ? 'Next' : 'Play');
-    document.getElementById('tut-say').textContent = say;
+  async playAll() {
+    const run = ++this.run;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    for (let loud = true; ; loud = false) {
+    let t = null;
+    for (const [i, { say, play }] of this.scenes.entries()) {
+      if (t) await t.wait(1800);   // time to look at the last picture
+      [...this.dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
+      document.getElementById('tut-say').textContent = say;
       this.stage.innerHTML = '';
-      const t = this.tools(run, loud, still);
+      t = this.tools(run, still);
       await t.wait(500);
       await play(t);
       t.hand.style.opacity = 0;
-      if (still) return;
-      await t.wait(2200);
     }
   },
 
-  tools(run, loud, still) {
+  tools(run, still) {
     const t = {
       still,
       stage: this.stage,
       // Never resolves once the scene has been left, so the script just stops.
       wait: (ms) => new Promise((done) => setTimeout(() => { if (run === this.run) done(); }, ms)),
-      sound: (name, ...args) => { if (loud) this.host[name](...args); },
+      sound: (name, ...args) => this.host[name](...args),
       add(cls, x, y, w, h, html = '') {
         const el = document.createElement('div');
         el.className = 'tut-el ' + cls;

@@ -47,3 +47,6 @@ jobs:
 
       - name: Test holding a piece to remove it
         run: npm run test:hold-remove
+
+      - name: Test that every tutorial plays once
+        run: npm run test:tutorials

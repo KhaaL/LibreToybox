@@ -383,7 +383,7 @@
       </div>
       <div class="top-btns">
         <button class="top-btn" id="close-tutorial" aria-label="Close">✕</button>
-        <button class="top-btn" id="tut-next" aria-label="Next">▶️</button>
+        <button class="top-btn" id="tut-replay" aria-label="Replay"><svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M12 5a8 8 0 1 1-7.5 5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12.6 1v8L7.4 5zM10 9.6v6.8l5.4-3.4z" fill="currentColor"/></svg></button>
       </div>
     </div>
   </div>
@@ -685,7 +685,6 @@ const App = {
   won: false,
   gameId: 0,
   tutRun: 0,
-  tutScene: 0,
   audioCtx: null,
 
   emojiSets: [
@@ -750,7 +749,7 @@ const App = {
     });
     this.tutorialBtn.addEventListener('click', () => (this.paused ? this.endPractice() : this.openTutorial()));
     this.closeTutorialBtn.addEventListener('click', () => this.closeTutorial());
-    document.getElementById('tut-next').addEventListener('click', () => (this.tutScene ? this.startPractice() : this.playTutorial(1)));
+    document.getElementById('tut-replay').addEventListener('click', () => this.playTutorial(0));
     this.tutorialOverlay.addEventListener('click', (e) => {
       if (e.target === this.tutorialOverlay) this.closeTutorial();
     });
@@ -1207,9 +1206,8 @@ const App = {
 
   // Two wordless scenes on 3, 5 and 8: two blocks add up to the one above,
   // and the same three blocks give a missing lower one by subtraction. Each
-  // plays once; ▶️ goes on, the second time to the practice puzzle.
+  // plays once and leads on to the next, and the second to the practice puzzle.
   playTutorial(scene) {
-    this.tutScene = scene;
     const run = ++this.tutRun;
     const s = [
       { blank: 'top',   op: '+', sum: '3 + 5', value: 8, opAt: [72, 117] },
@@ -1222,9 +1220,7 @@ const App = {
     stage.innerHTML = block('left', 0, 0, 3) + block('right', 0, 1, 5) + block('top', 1, 0, 8)
       + `<div class="tut-op" style="left:${s.opAt[0]}px;top:${s.opAt[1]}px">${s.op}</div>`;
     const blank = stage.querySelector('.open'), op = stage.querySelector('.tut-op');
-    const next = $('tut-next');
     [...$('tut-dots').children].forEach((d, i) => d.classList.toggle('on', i === scene));
-    next.setAttribute('aria-label', scene ? 'Try it yourself' : 'Next');
     key.textContent = s.value;
     key.classList.remove('pressed');
     eq.textContent = '';
@@ -1239,9 +1235,11 @@ const App = {
       blank.querySelector('.num').textContent = s.value;
       eq.textContent = `${s.sum} = ${s.value}`;
     };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { op.classList.add('show'); fill(); return; }
-
     const at = (ms, fn) => setTimeout(() => { if (run === this.tutRun) fn(); }, ms);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    at(still ? 4000 : 6000, () => (scene ? this.startPractice() : this.playTutorial(1)));
+    if (still) { op.classList.add('show'); fill(); return; }
+
     pointAt(key);
     at(500, () => {
       stage.querySelectorAll('.clue').forEach(b => this.replay(b, 'pop'));

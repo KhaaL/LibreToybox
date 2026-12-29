@@ -4,6 +4,7 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## All games
 
+- ~~**Tutorials play by themselves**~~ ✓ (2026-12-29): the scenes behind ❓ follow each other and play once. ✕ closes, and a replay button starts over. ▶️ is gone. In Number Pyramid the practice puzzle starts by itself after the second scene. `scripts/test-tutorials.js` (in CI) checks all 11 games.
 - ~~**Bigger header buttons**~~ ✓ (2026-12-28): 64 px instead of 50×48 px, as principle 4 asks. The three games with five buttons use 55 px on a 320 px wide phone. One `shared:header-css` block sets the sizes in all 11 games.
 - ~~**One set of level names**~~ ✓ (2026-12-28): Memory, Mini-Sudoku and Fit It! now use `easy`, `medium` and `hard` in their code, like the other games. In Fit It!, `small` used to mean Hard.
 - ~~**More shared code checks**~~ ✓ (2026-12-28): the 🔄 hold and the win screen's emoji row and sounds are now `shared:new-game-hold` and `shared:party`.
