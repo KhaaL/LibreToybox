@@ -1024,6 +1024,8 @@ const App = {
     this.endHold();
     if (!this.drag) return;
     this.drag = null;
+    // A line that never left its figure, or was brought back to it, is no line.
+    this.lines = this.lines.map(l => (l.length > 1 ? l : []));
     this.render();
   },
 

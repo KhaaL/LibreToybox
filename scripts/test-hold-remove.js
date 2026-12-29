@@ -158,6 +158,15 @@ async function lines(browser, level, touch) {
     await send('up');
   }
 
+  // A line brought back to its figure leaves nothing to hold.
+  await app('App.lines = App.lines.map(() => []); App.render(); 0');
+  await send('down', all[0].x, all[0].y);
+  await send('move', all[1].x, all[1].y);
+  ok(await line() === 2, 'the figure was not pulled');
+  await send('move', all[0].x, all[0].y);
+  await send('up');
+  ok(await line() === 0, 'a line of one square was left');
+
   await draw();
   await send('down', all[1].x, all[1].y);
   await page.waitForTimeout(100);
