@@ -38,7 +38,7 @@ LibreToybox/
 │   ├── test-pairs.js         — Pair Up! generator tests (500 puzzles per level, each with exactly one solution)
 │   ├── test-layout.js        — opens every game in Chrome and fails if a page can scroll
 │   ├── test-fold-draw.js     — draws through all three Fold & Draw sections and fails on a gap
-│   └── test-hold-remove.js   — holds, taps and drags placed pieces in Fit It! and Path Home
+│   └── test-hold-remove.js   — holds, taps and drags what a hold removes: pieces in Fit It! and Path Home, lines in Pair Up!, Fold & Draw's 🗑️
 ├── sw.js                     — the one service worker: installs and updates every page
 ├── manifest.webmanifest      — the one app manifest, linked by every page
 ├── index.html                — game hub / landing page (links to all games)
@@ -94,7 +94,7 @@ These copied blocks sit between `shared:<name> v1` markers, and `scripts/check-d
 - `shared:modal`: the `Modal` object (focus, Tab, Escape for overlays).
 - `shared:tone`: `ensureAudio()` and `playTone()`, the two methods every sound uses.
 - `shared:header-css`: sizes for the button row at the top. Buttons are 64 px wherever they fit. Games with a 💡 have five buttons and use `<header class="five">`; theirs shrink to 55 px at 320 px wide and 54 px at 320 px high. The logo is hidden when the buttons need its room. The block also sets `--vh`, one percent of the visible height, for a game's own sizing. A button outside the header (✕, the win screen's 🏠 and 🔄) is always 64 px.
-- `shared:new-game-hold`: `bindNewGameHold()`, the 🔄 hold with its ring in `var(--accent)`. Fold & Draw has its own version, `bindHold()`, because its ✓ uses the same hold.
+- `shared:new-game-hold`: `bindNewGameHold()`, the 🔄 hold with its ring in `var(--accent)`. Fold & Draw has its own version, `bindHold()`, because its ✓ and 🗑️ use the same hold.
 - `shared:party`: `renderWinEmojis()`, `audioSwoosh()`, `audioEmoji()` and `audioWin()`, in the nine games with levels.
 
 ## Exquisite Corpse — Architecture Notes
@@ -113,6 +113,7 @@ These copied blocks sit between `shared:<name> v1` markers, and `scripts/check-d
 
 ### Toolbar
 - All controls are ≥64×64 px (design principle 4); `#color-row` and `#tool-row` are `flex-wrap: wrap`, so the six swatches (~424 px in one line) wrap to two rows on narrow phones and the `#canvas-area` (`flex: 1`) absorbs the extra row — never shrink the controls below 64 px to avoid the wrap
+- **🗑️ needs a hold**, like 🔄 and ✓, because ↩ can't bring back what it clears. `bindRingHold()` gives 🔄 and 🗑️ the same ring
 - The six `COLORS` are deliberately bold, saturated inks — they are paint, not UI chrome, and are exempt from the pastel rule (principle 11 covers interactive elements)
 
 ### Stroke storage
@@ -171,7 +172,7 @@ These copied blocks sit between `shared:<name> v1` markers, and `scripts/check-d
 Fit It! (`shape-fit/`) and Path Home (`through-the-woods/`) use one set of piece controls: a `PieceDrag` object copied into both files between `/* ===== shared:piece-drag v1 =====` and `/* ===== end shared:piece-drag v1 ===== */`. Each game is one self-contained file (principle 7), so the code is copied, the same way `Modal` is. Unlike that one, these copies are checked: `scripts/check-design.js` fails CI when two copies of a `shared:<name>` block differ (indentation ignored). Edit both copies in the same commit; change the `v1` in both markers when the host contract changes.
 
 - **The grammar** (Option A from the 2026-10-19 scoping): drag moves a piece; a tap turns it 90° clockwise, or wiggles it with the gentle "hmm" when the host says it can't turn; a drop on a fitting spot lands; a drop on the board where it doesn't fit flies back to where it came from with the "hmm"; a drop anywhere else (the tray, the margins) flies it to its tray slot with a swoosh. `#tray.drop-home` outlines the tray while the pointer is over it. There is no selection state and no Turn or Put-back button.
-- **Hold to remove**: a 500 ms hold (`HOLD_MS`) on a placed piece puts it in the tray, as in Mini-Sudoku. `startHold()` draws `.hold-ring` on the board at the pressed square; it is at least 76 px, so it shows around a finger. Moving past `cfg.tapMovePx`, lifting or a new game ends the hold. Delete and Backspace do the same by keyboard. The ring's CSS is the `shared:piece-hold-css` block.
+- **Hold to remove**: a 500 ms hold (`HOLD_MS`) on a placed piece puts it in the tray, as in Mini-Sudoku. `startHold()` draws `.hold-ring` on the board at the pressed square; it is at least 76 px, so it shows around a finger. Moving past `cfg.tapMovePx`, lifting or a new game ends the hold. Delete and Backspace do the same by keyboard. The ring's CSS is the `shared:piece-hold-css` block, which Pair Up! also uses.
 - **Lift on move, not on press.** `onDown()` only captures the pointer and adds a `.pressed` shadow (immediate feedback). The piece lifts in `lift()` once the pointer travels past `cfg.tapMovePx`, so a tap never pulls a piece out of its slot. The lift itself is Fit It!'s original drag: `position: fixed` without reparenting, carried by the grabbed point, `cfg.liftPx` above a finger (0 for a mouse), eased over `cfg.liftMs`, clamped to the viewport on the logical pose.
 - **Snap**: `updateGhost()` picks the nearest spot within `cfg.snapRange` cells where `host.fits()` is true, searched over the 3×3 neighbourhood of the rounded pose, and marks those board cells `.ghost`.
 - **Turning a placed piece** (`turnSpot()`): the turned shape tries spots that keep the tapped cell covered first, then any spot that keeps one of its old cells covered, each ranked by how far the shape's centre moves. The piece's own cells don't block its turn. No fitting spot: shake + "hmm". `spin()` plays a one-shot quarter-turn animation with the Web Animations API (skipped under `prefers-reduced-motion`).
@@ -342,7 +343,7 @@ Fit It!, Path Home and Number Pyramid also share their layout (Number Pyramid's 
 - **State** is `lines`: one list of cells per pair, starting at a figure. `render()` redraws all lines, the tint of joined squares and the hint from it.
 - **Pulling**: `pickUp()` takes a figure or any spot on a line; `pullTo()` moves the end one square at a time, so a fast finger leaves no gap. Going back shortens the line. A joined line stops at the twin.
 - **Crossing** another line cuts it (`cutLine()` keeps the longest piece on a figure). Cuts are worked out from `drag.base`, the lines at pick-up, so pulling back mends them within the same drag. Another pair's figure blocks the line, shakes and plays the "hmm".
-- **Taps**: a tap on a line or on a figure with a line removes that line; on a lone figure it makes both twins bounce.
+- **Hold to remove**: a 500 ms hold (`HOLD_MS`) on a line, or on a figure with a line, removes the line (`startHold()`). The ring is the `shared:piece-hold-css` block. Moving past 10 px, lifting or a new game ends the hold. A tap on a line or a figure makes both twins bounce.
 - **Keyboard**: figures are real `<button>`s. Enter picks up the line, arrows pull it, Enter or leaving the figure puts it down, Escape undoes the pull, Delete removes the line.
 - **💡 Hint** marks the squares of one line from the stored solution. A pair joined another way comes first, since the solution is unique and that line blocks the rest. The marks go when that line is drawn.
 - **Layout** is CSS only (`--side`, `--cell`): one square board needs no solver. On landscape screens up to 500 px high the header becomes a left column. Measured squares, Easy / Normal / Hard: 320×568 70 / 56 / 47 px, 375×667 84 / 67 / 56 px, tablets 116 / 109 / 91 px. Six squares across a phone can't reach the 60 px rule.

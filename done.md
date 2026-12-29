@@ -16,6 +16,7 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## Pair Up! (`pair-up/index.html`)
 
+- ~~**Hold a line to remove it**~~ ✓ (2026-12-29): a 500 ms hold fills a ring and removes the line. A tap used to do it by accident; now it makes both twins bounce. Checked by `scripts/test-hold-remove.js` (in CI).
 - ~~**Implement the game**~~ ✓ (2026-12-28): join each figure with its twin, with lines that never cross. Three levels (4×4, 5×5, 6×6), a seeded generator that only deals boards with exactly one solution, a 💡 hint, a two-scene ❓ tutorial and full keyboard play. `scripts/test-pairs.js` (in CI) checks 500 puzzles per level. Checked in Chromium with Playwright: every level solved by dragging at eight screen sizes from 320×568 to 1440×900 with no scrolling, a keyboard win, and random pulls that never left a crossed or broken line. Its sister puzzle from the same book, Slinga (one loop through every white square), was judged better suited from age 8.
 
 ## Repository / Infrastructure (install and updates)
@@ -69,6 +70,7 @@ Finished items moved out of `plan.md`, newest first within each section.
 
 ## Exquisite Corpse (`exquisite-corpse/index.html`)
 
+- ~~**Hold 🗑️ to clear**~~ ✓ (2026-12-29): one tap used to clear the drawing for good, because ↩ can't bring it back. It now needs a 500 ms hold with a ring, like 🔄.
 - ~~**Bug: gap between section 2 and 3**~~ ✓ (2026-12-28): the bottom 40 px of sections 2 and 3 slid below the paper's edge, so nobody could draw there. The paper's 3 px border also made each slide 6 px short, which left a strip at the top of sections 2 and 3 that took no strokes (the old "top ~3px" bug). Both happened on every screen size. `scripts/test-fold-draw.js` (new, in CI) draws down all three sections and fails on a blank row. Lines also stopped up to half a step short on the paper, so the strip showed a gap that the finished picture did not have.
 - ~~**Long-press to end turn**~~ ✓ (2026-07-18) — the Done control (`#done-btn`) now advances only after a deliberate press-and-hold, not a single tap, so an accidental brush of the button can't end a turn early. The existing New Game hold logic was generalized into a reusable `bindHold(btn, onComplete, render)` helper (drives the hold timer, the >10px move-to-cancel, pointer + Enter/Space handling, and the completion vibrate) that both `bindNewGameHold()` and the new `bindDoneHold()` share. Done shows a left-to-right white fill (`.done-progress`, visible only while `.holding` so a completed/cancelled bar vanishes instantly) instead of New Game's conic ring. Verified with Playwright: a quick tap on Done does **not** advance the section, while a >500ms hold advances it by one.
 

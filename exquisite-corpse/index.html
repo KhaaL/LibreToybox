@@ -233,6 +233,7 @@
     .brush-dot { border-radius: 50%; background: var(--text); display: block; }
 
     .action-btn {
+      position: relative;
       width: 64px;
       height: 64px;
       border: 3px solid var(--border);
@@ -248,6 +249,7 @@
       transition: transform .05s;
     }
     .action-btn:active { transform: translateY(2px); }
+    .action-btn.holding .hold-progress { opacity: .85; }
 
     #done-btn {
       position: relative;
@@ -890,13 +892,14 @@ const App = {
     const clearBtn = document.createElement('button');
     clearBtn.className = 'action-btn';
     clearBtn.id = 'clear-btn';
-    clearBtn.textContent = '🗑️';
-    clearBtn.setAttribute('aria-label', 'Clear this section');
+    clearBtn.innerHTML = '🗑️<span class="hold-progress" aria-hidden="true"></span>';
+    clearBtn.setAttribute('aria-label', 'Clear this section. Hold to clear');
     toolRow.appendChild(clearBtn);
   },
 
   bindEvents() {
-    this.bindNewGameHold();
+    this.bindRingHold(this.newGameBtn, () => this.newGame());
+    this.bindRingHold(document.getElementById('clear-btn'), () => this.clearSection());
     this.playAgainBtn.addEventListener('click', () => this.newGame());
     this.downloadBtn.addEventListener('click', () => this.downloadPainting());
     this.bindDoneHold();
@@ -924,7 +927,6 @@ const App = {
         return;
       }
       if (e.target.closest('#undo-btn')) { this.undo(); return; }
-      if (e.target.closest('#clear-btn')) { this.clearSection(); return; }
     });
 
     this.canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
@@ -1000,9 +1002,10 @@ const App = {
     });
   },
 
-  bindNewGameHold() {
-    const ring = this.newGameBtn.querySelector('.hold-progress');
-    this.bindHold(this.newGameBtn, () => this.newGame(), (pct) => {
+  // 🔄 and 🗑️ fill a ring while they are held.
+  bindRingHold(btn, onComplete) {
+    const ring = btn.querySelector('.hold-progress');
+    this.bindHold(btn, onComplete, (pct) => {
       ring.style.background = pct ? `conic-gradient(var(--accent) ${pct}%, transparent ${pct}%)` : '';
     });
   },
